@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {Store,Clock,Users,ShoppingBag,Plus,IdCard,Eye,X,Activity,CheckCircle2,XCircle,QrCode,Wallet,AlertTriangle,Upload,ShieldAlert,RefreshCw,UserRound,Mail,KeyRound,Settings,ShieldCheck,Percent} from 'lucide-react';
+import {Store,Clock,Users,ShoppingBag,Plus,IdCard,Eye,X,Activity,CheckCircle2,XCircle,QrCode,Wallet,AlertTriangle,Upload,ShieldAlert,RefreshCw,UserRound,Mail,KeyRound,Settings,ShieldCheck,Percent,Ban,Trash2} from 'lucide-react';
 import DashboardShell from '@/components/layout/DashboardShell';
 import {StatCards,Table,Status} from '@/components/ui/AdminBits';
 import {Button,Pagination} from '@/components/ui/Elements';
@@ -10,15 +10,15 @@ import {api,dateID,imageSrc,rp,fmtPct} from '@/lib/api';
 import {useLiveSync} from '@/lib/useLiveSync';
 
 function formatLastActive(minutesAgo,dateStr){
- if(minutesAgo===null||minutesAgo===undefined)return{badge:'Belum tercatat',color:'#64748b',bg:'#f1f5f9',dot:'#94a3b8',exact:dateID(dateStr)};
+ if(minutesAgo===null||minutesAgo===undefined)return{badge:'Belum tercatat',color:'#64748b',bg:'#f1f5f9',dot:'#94a3b8',online:false,exact:dateID(dateStr)};
  const mins=Number(minutesAgo);
- if(mins<=10)return{badge:'Sedang Aktif (Baru saja)',color:'#15803d',bg:'#dcfce7',dot:'#16a34a',exact:dateID(dateStr)};
- if(mins<60)return{badge:`Aktif ${mins} menit lalu`,color:'#15803d',bg:'#dcfce7',dot:'#16a34a',exact:dateID(dateStr)};
+ if(mins<=10)return{badge:'Online',color:'#15803d',bg:'#dcfce7',dot:'#16a34a',online:true,exact:dateID(dateStr)};
+ if(mins<60)return{badge:`${mins} mnt lalu`,color:'#15803d',bg:'#dcfce7',dot:'#16a34a',online:false,exact:dateID(dateStr)};
  const hours=Math.floor(mins/60);
- if(hours<24)return{badge:`Aktif ${hours} jam lalu`,color:'#1d4ed8',bg:'#dbeafe',dot:'#2563eb',exact:dateID(dateStr)};
+ if(hours<24)return{badge:`${hours} jam lalu`,color:'#1d4ed8',bg:'#dbeafe',dot:'#2563eb',online:false,exact:dateID(dateStr)};
  const days=Math.floor(hours/24);
- if(days<=7)return{badge:`Aktif ${days} hari lalu`,color:'#b45309',bg:'#fef3c7',dot:'#d97706',exact:dateID(dateStr)};
- return{badge:`Tidak aktif ${days} hari`,color:'#b91c1c',bg:'#fee2e2',dot:'#dc2626',exact:dateID(dateStr)};
+ if(days<=7)return{badge:`${days} hari lalu`,color:'#b45309',bg:'#fef3c7',dot:'#d97706',online:false,exact:dateID(dateStr)};
+ return{badge:`${days} hari lalu`,color:'#b91c1c',bg:'#fee2e2',dot:'#dc2626',online:false,exact:dateID(dateStr)};
 }
 
 const commStatusBadge={
@@ -328,13 +328,12 @@ export default function SuperPages({kind}){
            <td>{s.owner_name}<br/><small className="muted">{s.owner_email}</small></td>
            <td>{s.city}</td>
            <td><Status status={s.status} type="store"/></td>
-           <td>
-            <span style={{display:'inline-flex',alignItems:'center',gap:6,background:actInfo.bg,color:actInfo.color,fontSize:11,fontWeight:700,padding:'3px 10px',borderRadius:99,marginBottom:3}}>
-             <span style={{width:7,height:7,borderRadius:'50%',background:actInfo.dot}}/>
+           <td className="activity-cell">
+            <span className="activity-pill" style={{background:actInfo.bg,color:actInfo.color}}>
+             <span className={`activity-dot ${actInfo.online?'online':''}`} style={{background:actInfo.dot}}/>
              {actInfo.badge}
             </span>
-            <br/>
-            <small className="muted">{actInfo.exact}</small>
+            <small className="activity-date">{actInfo.exact}</small>
            </td>
           </>
          );
@@ -812,21 +811,19 @@ export default function SuperPages({kind}){
               </div>
              )}
             </td>
-            <td>
-             <span style={{display:'inline-flex',alignItems:'center',gap:6,background:actInfo.bg,color:actInfo.color,fontSize:11,fontWeight:700,padding:'2px 9px',borderRadius:99,marginBottom:2}}>
-              <span style={{width:6,height:6,borderRadius:'50%',background:actInfo.dot}}/>
+            <td className="activity-cell">
+             <span className="activity-pill" style={{background:actInfo.bg,color:actInfo.color}}>
+              <span className={`activity-dot ${actInfo.online?'online':''}`} style={{background:actInfo.dot}}/>
               {actInfo.badge}
              </span>
-             <br/>
-             <small className="muted" style={{fontSize:11}}>{actInfo.exact}</small>
+             <small className="activity-date">{actInfo.exact}</small>
             </td>
-            <td>
-             <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'nowrap'}}>
+            <td style={{whiteSpace:'nowrap'}}>
+             <div className="table-action-row">
               {needsVerify&&(
                <button
                 type="button"
-                className="btn btn-primary"
-                style={{minHeight:32,padding:'5px 11px',fontSize:12,color:'#ffffff'}}
+                className="btn btn-primary act-btn"
                 disabled={busy}
                 onClick={()=>act(s,s.status==='suspended'?'reactivate':'approve')}
                >
@@ -836,8 +833,7 @@ export default function SuperPages({kind}){
               {(s.status==='pending'||s.owner_ktm_status==='pending')&&(
                <button
                 type="button"
-                className="btn btn-outline"
-                style={{minHeight:32,padding:'5px 11px',fontSize:12,color:'#dc2626',borderColor:'#fecaca'}}
+                className="btn act-btn act-btn-danger"
                 disabled={busy}
                 onClick={()=>act(s,'reject')}
                >
@@ -847,23 +843,21 @@ export default function SuperPages({kind}){
               {s.status==='approved'&&s.owner_ktm_status!=='pending'&&(
                <button
                 type="button"
-                className="btn btn-outline"
-                style={{minHeight:32,padding:'5px 11px',fontSize:12}}
+                className="btn act-btn act-btn-warn"
                 disabled={busy}
                 onClick={()=>act(s,'suspend')}
                >
-                Tangguhkan
+                <Ban size={13}/> Tangguhkan
                </button>
               )}
               {kind==='stores'&&(
                <button
                 type="button"
-                className="btn btn-outline"
-                style={{minHeight:32,padding:'5px 11px',fontSize:12,color:'#dc2626',borderColor:'#fecaca'}}
+                className="btn act-btn act-btn-danger"
                 disabled={busy}
                 onClick={()=>act(s,'delete')}
                >
-                Hapus
+                <Trash2 size={13}/> Hapus
                </button>
               )}
              </div>
