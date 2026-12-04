@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {Store,Clock,Users,ShoppingBag,Plus,IdCard,Eye,X,Activity,CheckCircle2,XCircle,QrCode,Wallet,AlertTriangle,Upload,ShieldAlert,RefreshCw,UserRound,Mail,KeyRound,Settings,ShieldCheck,Percent,Calculator} from 'lucide-react';
+import {Store,Clock,Users,ShoppingBag,Plus,IdCard,Eye,X,Activity,CheckCircle2,XCircle,QrCode,Wallet,AlertTriangle,Upload,ShieldAlert,RefreshCw,UserRound,Mail,KeyRound,Settings,ShieldCheck,Percent} from 'lucide-react';
 import DashboardShell from '@/components/layout/DashboardShell';
 import {StatCards,Table,Status} from '@/components/ui/AdminBits';
 import {Button,Pagination} from '@/components/ui/Elements';
@@ -441,26 +441,6 @@ export default function SuperPages({kind}){
             {val}%
            </button>
           ))}
-         </div>
-        </div>
-
-        {/* Simulasi Live Perhitungan Persentase Komisi */}
-        <div className="comm-sim-box">
-         <div className="comm-sim-head">
-          <Calculator size={14} color="#1669e8"/>
-          <span>Simulasi Komisi Otomatis ({fmtPct(Number(commConfig.commission_percent)||0)} per harga barang)</span>
-         </div>
-         <div className="comm-sim-grid">
-          {[50000,120000,250000].map(price=>{
-           const pctVal=Math.max(0,Math.min(100,Number(commConfig.commission_percent)||0));
-           const fee=Math.round((price*pctVal)/100);
-           return (
-            <div key={price} className="comm-sim-item">
-             <small>Harga {rp(price)}</small>
-             <b>{rp(fee)}</b>
-            </div>
-           );
-          })}
          </div>
         </div>
 

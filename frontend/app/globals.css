@@ -2630,51 +2630,6 @@ button:focus-visible, a:focus-visible {
   color: #ffffff;
   box-shadow: 0 2px 6px rgba(22, 105, 232, 0.28);
 }
-.comm-sim-box {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 13px 15px;
-  margin-bottom: 16px;
-}
-.comm-sim-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--navy);
-  margin-bottom: 10px;
-}
-.comm-sim-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.comm-sim-item {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 9px;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.comm-sim-item small {
-  font-size: 11px;
-  color: #64748b;
-  font-weight: 600;
-}
-.comm-sim-item b {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: var(--blue);
-}
-@media (max-width: 560px) {
-  .comm-sim-grid {
-    grid-template-columns: 1fr;
-  }
-}
 
 /* Responsive: Tablet (< 1050px) */
 @media (max-width: 1050px) {
