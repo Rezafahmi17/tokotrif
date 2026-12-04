@@ -6,13 +6,13 @@ import {Search,ShoppingBag,Bell,Menu,X,UserRound,Store,Package,LogOut,MapPin,Mes
 import {useAuth} from '@/context/AuthContext';
 import {useCart} from '@/context/CartContext';
 import {api} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 export default function Header(){
  const {user,logout}=useAuth(),{count}=useCart(),router=useRouter(),path=usePathname();
  const [query,setQuery]=useState(''),[menu,setMenu]=useState(false),[cats,setCats]=useState([]),[notif,setNotif]=useState([]),[openNot,setOpenNot]=useState(false),[openProfile,setOpenProfile]=useState(false),[city,setCity]=useState(''),[unreadChat,setUnreadChat]=useState(0);
 
- useEffect(()=>{api('/catalog/categories').then(setCats).catch(()=>{});},[]);
- useEffect(()=>{
+ const loadHeaderData=()=>{
   if(!user)return;
   api('/notifications').then(setNotif).catch(()=>{});
   if(['customer','admin_toko'].includes(user.role)){
@@ -21,7 +21,11 @@ export default function Header(){
     setUnreadChat(total);
    }).catch(()=>{});
   }
- },[user?.id,path]);
+ };
+
+ useEffect(()=>{api('/catalog/categories').then(setCats).catch(()=>{});},[]);
+ useEffect(()=>{loadHeaderData();},[user?.id,path]);
+ useLiveSync(loadHeaderData,{intervalMs:10000,enabled:Boolean(user)});
  useEffect(()=>{setMenu(false);setOpenNot(false);setOpenProfile(false);},[path]);
 
  const search=e=>{

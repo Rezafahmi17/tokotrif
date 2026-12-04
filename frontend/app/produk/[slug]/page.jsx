@@ -4,6 +4,7 @@ import {useParams,useRouter} from 'next/navigation';
 import Link from 'next/link';
 import {ShoppingCart,MessageCircle,MapPin,Star,PackageOpen,Minus,Plus,Store} from 'lucide-react';
 import {api,imageSrc,rp} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 import {useToast} from '@/components/ui/Toast';
 import {useAuth} from '@/context/AuthContext';
 import {useCart} from '@/context/CartContext';
@@ -22,10 +23,15 @@ export default function Page(){
  const [busy,setBusy]=useState(false);
  const [brokenPhotos,setBrokenPhotos]=useState({});
 
+ const load=({silent=false}={})=>{
+  api(`/catalog/products/${slug}`).then(setP).catch(e=>{if(!silent)setError(e.message);});
+ };
+
  useEffect(()=>{
   setBrokenPhotos({});
-  api(`/catalog/products/${slug}`).then(setP).catch(e=>setError(e.message));
+  load();
  },[slug]);
+ useLiveSync(load,{intervalMs:15000});
 
  const add=async()=>{
   if(user?.role!=='customer'){router.push('/masuk');return;}

@@ -5,6 +5,7 @@ import {Table} from '@/components/ui/AdminBits';
 import {Button} from '@/components/ui/Elements';
 import {useToast} from '@/components/ui/Toast';
 import {api,dateID} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 const moveTypes={
  masuk:{label:'Stok Masuk',cls:'status-approved',sign:'+'},
@@ -22,11 +23,15 @@ export default function Page(){
  const [form,setForm]=useState({type:'masuk',qty:1,note:''});
  const [busy,setBusy]=useState(false);
 
- const load=()=>api('/store/products?limit=60').then(d=>setProducts(d.items||[])).catch(e=>show(e.message,'error'));
+ const load=({silent=false}={})=>{
+  api('/store/products?limit=60').then(d=>setProducts(d.items||[])).catch(e=>{if(!silent)show(e.message,'error');});
+  if(selected)api(`/store/products/${selected}/stock-history`).then(d=>setHistory(d.items||[])).catch(()=>{});
+ };
  useEffect(()=>{load();},[]);
  useEffect(()=>{
   if(selected)api(`/store/products/${selected}/stock-history`).then(d=>setHistory(d.items||[])).catch(()=>{});
  },[selected]);
+ useLiveSync(load,{intervalMs:12000});
 
  const submit=async e=>{
   e.preventDefault();

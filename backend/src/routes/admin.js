@@ -23,10 +23,10 @@ r.patch('/ktm-users/:id/reject',validate(reason),wrap(async(req,res)=>ok(res,awa
 r.get('/commissions',wrap(async(req,res)=>ok(res,await comm.adminListCommissions(req.query))));
 r.get('/commissions/config',wrap(async(req,res)=>ok(res,await comm.getQrisConfig())));
 r.patch('/commissions/config',validate(z.object({
- commission_per_item:z.coerce.number().min(0).optional(),
+ commission_percent:z.coerce.number().min(0).max(100).optional(),
  qris_image_url:z.string().optional().nullable(),
  qris_merchant_name:z.string().max(150).optional()
-})),wrap(async(req,res)=>ok(res,await comm.updateQrisConfig(req.body),'Pengaturan QRIS & Komisi disimpan')));
+})),wrap(async(req,res)=>ok(res,await comm.updateQrisConfig(req.body),'Pengaturan QRIS & Persentase Komisi disimpan')));
 r.post('/commissions/qris-upload',upload.single('image'),wrap(async(req,res)=>{
  const url=await saveImage(req.file);
  const cfg=await comm.updateQrisConfig({qris_image_url:url});
@@ -52,7 +52,7 @@ r.get('/audit-logs',wrap(async(req,res)=>ok(res,await a.audit(req.query))));
 r.get('/settings',wrap(async(req,res)=>ok(res,await a.settings())));
 r.patch('/settings',validate(z.object({
  inactive_days:z.coerce.number().int().min(1).max(365).optional(),
- commission_per_item:z.coerce.number().min(0).optional(),
+ commission_percent:z.coerce.number().min(0).max(100).optional(),
  qris_merchant_name:z.string().max(150).optional(),
  support_phone:z.string().max(50).optional(),
  platform_notice:z.string().max(500).optional()

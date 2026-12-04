@@ -7,6 +7,7 @@ import RouteGuard from '@/components/ui/RouteGuard';
 import {Button,Badge,Empty} from '@/components/ui/Elements';
 import {useToast} from '@/components/ui/Toast';
 import {api,rp,dateID,statuses,imageSrc} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 export default function Page(){
  const {code}=useParams();
@@ -18,8 +19,9 @@ export default function Page(){
  const [ratings,setRatings]=useState({});
  const [comments,setComments]=useState({});
 
- const load=()=>api(`/orders/${code}`).then(setO).catch(e=>setError(e.message));
+ const load=({silent=false}={})=>api(`/orders/${code}`).then(setO).catch(e=>{if(!silent)setError(e.message);});
  useEffect(()=>{load();},[code]);
+ useLiveSync(load,{intervalMs:8000});
 
  const action=async(name,body)=>{
   setBusy(true);

@@ -6,6 +6,7 @@ import {Table,Status} from '@/components/ui/AdminBits';
 import {Button,Pagination} from '@/components/ui/Elements';
 import {useToast} from '@/components/ui/Toast';
 import {api,rp,imageSrc} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 const blank={name:'',description:'',category_id:'',price:'',compare_price:'',sku:'',stock:'0',low_stock_threshold:'5',status:'active'};
 
@@ -22,8 +23,9 @@ export default function Page(){
  const [page,setPage]=useState(1);
  const [q,setQ]=useState('');
 
- const load=()=>api(`/store/products?page=${page}&q=${encodeURIComponent(q)}`).then(setData).catch(e=>show(e.message,'error'));
+ const load=({silent=false}={})=>api(`/store/products?page=${page}&q=${encodeURIComponent(q)}`).then(setData).catch(e=>{if(!silent)show(e.message,'error');});
  useEffect(()=>{load();},[page,q]);
+ useLiveSync(load,{intervalMs:12000});
  useEffect(()=>{api('/catalog/categories').then(setCats).catch(()=>{});},[]);
 
  const start=async(p=null)=>{

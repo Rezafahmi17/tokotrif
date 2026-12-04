@@ -6,6 +6,7 @@ import {Table,Status} from '@/components/ui/AdminBits';
 import {Button} from '@/components/ui/Elements';
 import {useToast} from '@/components/ui/Toast';
 import {api,dateID,rp,statuses} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 export default function Page(){
  const {show}=useToast();
@@ -16,8 +17,14 @@ export default function Page(){
  const [meeting,setMeeting]=useState('');
  const [busy,setBusy]=useState(false);
 
- const load=()=>api(`/store/orders${status?'?status='+status:''}`).then(setData).catch(e=>show(e.message,'error'));
+ const load=({silent=false}={})=>{
+  api(`/store/orders${status?'?status='+status:''}`).then(setData).catch(e=>{if(!silent)show(e.message,'error');});
+  if(detail?.id){
+   api(`/store/orders/${detail.id}`).then(setDetail).catch(()=>{});
+  }
+ };
  useEffect(()=>{load();},[status]);
+ useLiveSync(load,{intervalMs:8000});
 
  const open=async id=>{
   try{

@@ -1,12 +1,13 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {Store,Clock,Users,ShoppingBag,Plus,IdCard,Eye,X,Activity,CheckCircle2,XCircle,QrCode,Wallet,AlertTriangle,Upload,ShieldAlert,RefreshCw,UserRound,Mail,KeyRound,Settings,ShieldCheck} from 'lucide-react';
+import {Store,Clock,Users,ShoppingBag,Plus,IdCard,Eye,X,Activity,CheckCircle2,XCircle,QrCode,Wallet,AlertTriangle,Upload,ShieldAlert,RefreshCw,UserRound,Mail,KeyRound,Settings,ShieldCheck,Percent,Calculator} from 'lucide-react';
 import DashboardShell from '@/components/layout/DashboardShell';
 import {StatCards,Table,Status} from '@/components/ui/AdminBits';
 import {Button,Pagination} from '@/components/ui/Elements';
 import {useToast} from '@/components/ui/Toast';
 import {useAuth} from '@/context/AuthContext';
-import {api,dateID,imageSrc,rp} from '@/lib/api';
+import {api,dateID,imageSrc,rp,fmtPct} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 function formatLastActive(minutesAgo,dateStr){
  if(minutesAgo===null||minutesAgo===undefined)return{badge:'Belum tercatat',color:'#64748b',bg:'#f1f5f9',dot:'#94a3b8',exact:dateID(dateStr)};
@@ -35,7 +36,8 @@ export default function SuperPages({kind}){
  const [ktmUsers,setKtmUsers]=useState(null);
  const [commData,setCommData]=useState(null);
  const [commError,setCommError]=useState('');
- const [commConfig,setCommConfig]=useState({commission_per_item:2000,qris_merchant_name:'KampusBalik Official (Super Admin)',qris_image_url:''});
+ const [commConfig,setCommConfig]=useState({commission_percent:5,qris_merchant_name:'KampusBalik Official (Super Admin)',qris_image_url:''});
+ const [commDirty,setCommDirty]=useState(false);
  const [verifTab,setVerifTab]=useState('stores');
  const [cats,setCats]=useState([]);
  const [banners,setBanners]=useState([]);
@@ -62,31 +64,34 @@ export default function SuperPages({kind}){
   }
  },[user]);
 
- const load=()=>{
-  if(kind==='dashboard')api('/admin/stats').then(setStats).catch(e=>show(e.message,'error'));
+ const load=({silent=false}={})=>{
+  if(kind==='dashboard')api('/admin/stats').then(setStats).catch(e=>{if(!silent)show(e.message,'error');});
   if(['verification','stores'].includes(kind)){
-   api(`/admin/stores?page=${page}&status=${status}&q=${encodeURIComponent(q)}`).then(setStores).catch(e=>show(e.message,'error'));
+   api(`/admin/stores?page=${page}&status=${status}&q=${encodeURIComponent(q)}`).then(setStores).catch(e=>{if(!silent)show(e.message,'error');});
    if(kind==='verification'){
     api(`/admin/ktm-users?status=${status==='approved'?'verified':status}&q=${encodeURIComponent(q)}`).then(setKtmUsers).catch(()=>{});
    }
   }
   if(kind==='commissions'){
-   setCommError('');
+   if(!silent)setCommError('');
    api(`/admin/commissions?page=${page}&status=${status}&q=${encodeURIComponent(q)}`).then(res=>{
     setCommData(res);
-    if(res?.config)setCommConfig(res.config);
+    if(res?.config&&(!silent||!commDirty))setCommConfig(res.config);
    }).catch(e=>{
-    setCommError(e.message||'Gagal memuat data komisi');
-    show(e.message,'error');
+    if(!silent){
+     setCommError(e.message||'Gagal memuat data komisi');
+     show(e.message,'error');
+    }
    });
   }
-  if(kind==='categories')api('/admin/categories').then(setCats).catch(e=>show(e.message,'error'));
-  if(kind==='banners')api('/admin/banners').then(setBanners).catch(e=>show(e.message,'error'));
-  if(kind==='audit')api(`/admin/audit-logs?page=${page}`).then(setAudits).catch(e=>show(e.message,'error'));
-  if(kind==='settings')api('/admin/settings').then(setSettings).catch(e=>show(e.message,'error'));
+  if(kind==='categories')api('/admin/categories').then(setCats).catch(e=>{if(!silent)show(e.message,'error');});
+  if(kind==='banners')api('/admin/banners').then(setBanners).catch(e=>{if(!silent)show(e.message,'error');});
+  if(kind==='audit')api(`/admin/audit-logs?page=${page}`).then(setAudits).catch(e=>{if(!silent)show(e.message,'error');});
+  if(kind==='settings')api('/admin/settings').then(setSettings).catch(e=>{if(!silent)show(e.message,'error');});
  };
 
  useEffect(()=>{load();},[kind,status,q,page]);
+ useLiveSync(load,{intervalMs:10000});
 
  const act=async(s,action)=>{
   let body=undefined;
@@ -154,16 +159,21 @@ export default function SuperPages({kind}){
 
  const saveCommConfig=async e=>{
   e.preventDefault();
+  const pct=Number(commConfig.commission_percent);
+  if(Number.isNaN(pct)||pct<0||pct>100){
+   return show('Persentase komisi harus antara 0% sampai 100%','error');
+  }
   setBusy(true);
   try{
    await api('/admin/commissions/config',{
     method:'PATCH',
     body:{
-     commission_per_item:Number(commConfig.commission_per_item),
+     commission_percent:pct,
      qris_merchant_name:commConfig.qris_merchant_name
     }
    });
-   show('Tarif komisi per barang & nama merchant QRIS disimpan');
+   setCommDirty(false);
+   show(`Persentase komisi (${fmtPct(pct)}) & nama merchant QRIS berhasil disimpan`);
    load();
   }catch(e){
    show(e.message,'error');
@@ -353,20 +363,23 @@ export default function SuperPages({kind}){
       ]}/>
 
       <div className="form-row" style={{alignItems:'stretch',marginBottom:24}}>
-       <div className="panel" style={{textAlign:'center',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}>
+       <div className="panel qris-showcase-card">
         <span className="badge status-approved" style={{marginBottom:8}}>QRIS PEMBAYARAN KOMISI</span>
         <h3 style={{margin:0}}>{commConfig.qris_merchant_name||'KampusBalik Official'}</h3>
-        <p className="muted text-xs" style={{margin:'4px 0 14px'}}>
-         Ditampilkan di dashboard setiap Admin Toko untuk menyetor komisi penjualan
+        <p className="muted text-xs" style={{margin:'4px 0 12px'}}>
+         Tarif pajak komisi aktif: <b style={{color:'#1669e8'}}>{fmtPct(commData.config?.commission_percent??commConfig.commission_percent)} per barang terjual</b>
         </p>
         {commConfig.qris_image_url?(
-         <div style={{background:'#fff',padding:12,borderRadius:12,border:'2px solid #cbd5e1',maxWidth:230,width:'100%',marginBottom:12}}>
+         <div className="qris-frame">
           <img
            src={imageSrc(commConfig.qris_image_url)}
            alt="QRIS Super Admin"
            onClick={()=>setPreviewImage(imageSrc(commConfig.qris_image_url))}
            style={{width:'100%',height:'auto',borderRadius:8,cursor:'zoom-in'}}
           />
+          <small className="muted" style={{display:'block',marginTop:6,fontSize:11}}>
+           Ditampilkan di dashboard setiap Admin Toko
+          </small>
          </div>
         ):(
          <div className="notice notice-warning" style={{marginBottom:12,maxWidth:280}}>
@@ -380,35 +393,82 @@ export default function SuperPages({kind}){
        </div>
 
        <form className="panel" onSubmit={saveCommConfig}>
-        <h3 style={{marginBottom:6}}>Pengaturan Tarif Komisi Per Barang & QRIS</h3>
+        <div className="between" style={{marginBottom:6,flexWrap:'wrap',gap:8}}>
+         <h3 style={{margin:0,display:'flex',alignItems:'center',gap:8}}>
+          <Percent size={19} color="#1669e8"/> Pengaturan Tarif Komisi (%) & QRIS
+         </h3>
+         <span className="badge status-confirmed" style={{fontSize:11}}>
+          Aktif: {fmtPct(commConfig.commission_percent||0)}
+         </span>
+        </div>
         <p className="muted text-xs" style={{marginBottom:16}}>
-         Setiap barang yang berhasil dijual oleh toko (status pesanan <b>Lunas</b>), Super Admin otomatis memperoleh komisi per unit barang yang wajib disetor toko melalui QRIS.
+         Setiap barang yang berhasil dijual oleh toko (status pesanan <b>Lunas</b>), Super Admin otomatis memperoleh pajak komisi sesuai <b>persentase (%) dari harga masing-masing barang</b> yang wajib disetor melalui QRIS.
         </p>
+
         <div className="form-field">
          <label>Nama Merchant / Penerima QRIS Super Admin</label>
          <input
           required
           value={commConfig.qris_merchant_name||''}
-          onChange={e=>setCommConfig({...commConfig,qris_merchant_name:e.target.value})}
+          onChange={e=>{setCommDirty(true);setCommConfig({...commConfig,qris_merchant_name:e.target.value});}}
           placeholder="Contoh: KampusBalik Official - Super Admin"
          />
         </div>
+
         <div className="form-field">
-         <label>Nominal Komisi Super Admin Per 1 Barang Terjual (Rp)</label>
-         <input
-          type="number"
-          min={0}
-          required
-          value={commConfig.commission_per_item}
-          onChange={e=>setCommConfig({...commConfig,commission_per_item:e.target.value})}
-         />
-         <small className="muted">Contoh: Jika diisi 2000 dan toko menjual 3 barang, maka tagihan komisi toko adalah Rp 6.000.</small>
+         <label>Persentase Pajak Komisi Super Admin Per Barang Terjual (%)</label>
+         <div className="pct-input-wrap">
+          <input
+           type="number"
+           min={0}
+           max={100}
+           step="0.5"
+           required
+           value={commConfig.commission_percent}
+           onChange={e=>{setCommDirty(true);setCommConfig({...commConfig,commission_percent:e.target.value});}}
+           placeholder="Contoh: 5"
+          />
+          <span className="pct-suffix">%</span>
+         </div>
+         <div className="pct-presets">
+          {[2,3,5,8,10,15].map(val=>(
+           <button
+            key={val}
+            type="button"
+            className={`pct-preset-btn ${Number(commConfig.commission_percent)===val?'active':''}`}
+            onClick={()=>{setCommDirty(true);setCommConfig({...commConfig,commission_percent:val});}}
+           >
+            {val}%
+           </button>
+          ))}
+         </div>
         </div>
+
+        {/* Simulasi Live Perhitungan Persentase Komisi */}
+        <div className="comm-sim-box">
+         <div className="comm-sim-head">
+          <Calculator size={14} color="#1669e8"/>
+          <span>Simulasi Komisi Otomatis ({fmtPct(Number(commConfig.commission_percent)||0)} per harga barang)</span>
+         </div>
+         <div className="comm-sim-grid">
+          {[50000,120000,250000].map(price=>{
+           const pctVal=Math.max(0,Math.min(100,Number(commConfig.commission_percent)||0));
+           const fee=Math.round((price*pctVal)/100);
+           return (
+            <div key={price} className="comm-sim-item">
+             <small>Harga {rp(price)}</small>
+             <b>{rp(fee)}</b>
+            </div>
+           );
+          })}
+         </div>
+        </div>
+
         <div className="notice" style={{marginBottom:16,fontSize:12,display:'flex',alignItems:'flex-start',gap:8}}>
          <ShieldAlert size={17} color="#1669e8" style={{flexShrink:0,marginTop:1}}/>
          <span><b>Aturan Sanksi Otomatis:</b> Toko yang tidak membayar komisi sebanyak <b>2 kali penjualan</b> otomatis ditangguhkan (<i>Suspended</i>) dan wajib melunasi seluruh tunggakan komisi via QRIS terlebih dahulu untuk mengaktifkan kembali akunnya.</span>
         </div>
-        <Button loading={busy}>Simpan Tarif Komisi & QRIS</Button>
+        <Button loading={busy}>Simpan Persentase Komisi & QRIS</Button>
        </form>
       </div>
 
@@ -477,7 +537,7 @@ export default function SuperPages({kind}){
        </div>
 
        <Table
-        headers={['Kode Pesanan','Toko','Barang Laku','Total Komisi','Status Komisi','Bukti Transfer QRIS','Verifikasi Super Admin']}
+        headers={['Kode Pesanan','Toko','Rincian Barang & Tarif','Total Komisi','Status Komisi','Bukti Transfer QRIS','Verifikasi Super Admin']}
         items={commData.items||[]}
         empty="Belum ada data tagihan komisi penjualan."
         render={item=>{
@@ -492,8 +552,30 @@ export default function SuperPages({kind}){
              <div><span className="badge status-rejected" style={{fontSize:10,marginTop:2}}>Menunggak {item.store_unpaid_count}x</span></div>
             )}
            </td>
-           <td><b>{item.items_sold}</b> barang<br/><small className="muted">@ {rp(item.commission_per_item)}</small></td>
-           <td><b style={{color:'#1669e8',fontSize:14}}>{rp(item.total_commission)}</b></td>
+           <td>
+            <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap',marginBottom:3}}>
+             <b>{item.items_sold} barang</b>
+             <span className="badge status-confirmed" style={{fontSize:10}}>{fmtPct(item.commission_percent||0)}</span>
+            </div>
+            {item.order_items?.length?(
+             <div style={{fontSize:11,color:'#475569',display:'grid',gap:2}}>
+              {item.order_items.slice(0,3).map((oi,idx)=>(
+               <span key={idx}>
+                {oi.product_name} ({oi.qty}×{rp(oi.unit_price)}) → <b>{rp(oi.item_commission)}</b>
+               </span>
+              ))}
+              {item.order_items.length>3&&<span className="muted">+{item.order_items.length-3} barang lainnya</span>}
+             </div>
+            ):(
+             <small className="muted">Nilai jual: {rp(item.order_total||0)}</small>
+            )}
+           </td>
+           <td>
+            <b style={{color:'#1669e8',fontSize:14}}>{rp(item.total_commission)}</b>
+            {Number(item.order_total||0)>0&&(
+             <div><small className="muted" style={{fontSize:11}}>dari {rp(item.order_total)}</small></div>
+            )}
+           </td>
            <td>
             <span className={`badge ${st.cls}`}>{st.label}</span>
             {item.rejection_reason&&<div style={{fontSize:11,color:'#dc2626',marginTop:3}}>Alasan: {item.rejection_reason}</div>}
@@ -936,7 +1018,7 @@ export default function SuperPages({kind}){
           method:'PATCH',
           body:{
            inactive_days:Number(form.inactive_days??settings.find(s=>s.key==='inactive_days')?.value??30),
-           commission_per_item:Number(form.commission_per_item??settings.find(s=>s.key==='commission_per_item')?.value??2000),
+           commission_percent:Number(form.commission_percent??settings.find(s=>s.key==='commission_percent')?.value??5),
            qris_merchant_name:form.qris_merchant_name??settings.find(s=>s.key==='qris_merchant_name')?.value??'KampusBalik Official (Super Admin)',
            support_phone:form.support_phone??settings.find(s=>s.key==='support_phone')?.value??''
           }
@@ -954,7 +1036,7 @@ export default function SuperPages({kind}){
         <Settings size={19} color="#1669e8"/> Kebijakan Operasional Platform
        </h3>
        <p className="muted text-xs" style={{marginBottom:16}}>
-        Atur batas hari pantauan toko tidak aktif, tarif komisi default, dan kontak bantuan platform.
+        Atur batas hari pantauan toko tidak aktif, persentase komisi per barang, dan kontak bantuan platform.
        </p>
        <div className="form-row">
         <div className="form-field">
@@ -969,14 +1051,19 @@ export default function SuperPages({kind}){
          />
         </div>
         <div className="form-field">
-         <label>Komisi Per Barang Terjual (Rp)</label>
-         <input
-          type="number"
-          min={0}
-          required
-          value={form.commission_per_item??settings.find(s=>s.key==='commission_per_item')?.value??2000}
-          onChange={e=>setForm({...form,commission_per_item:e.target.value})}
-         />
+         <label>Persentase Komisi Per Barang (%)</label>
+         <div className="pct-input-wrap">
+          <input
+           type="number"
+           min={0}
+           max={100}
+           step="0.5"
+           required
+           value={form.commission_percent??settings.find(s=>s.key==='commission_percent')?.value??5}
+           onChange={e=>setForm({...form,commission_percent:e.target.value})}
+          />
+          <span className="pct-suffix">%</span>
+         </div>
         </div>
        </div>
        <div className="form-field">

@@ -6,16 +6,20 @@ import {ResponsiveContainer,LineChart,CartesianGrid,XAxis,YAxis,Tooltip,Line,Leg
 import DashboardShell from '@/components/layout/DashboardShell';
 import {StatCards,Table} from '@/components/ui/AdminBits';
 import {api,rp} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 export default function Page(){
  const [d,setD]=useState(null);
  const [comm,setComm]=useState(null);
  const [error,setError]=useState('');
 
- useEffect(()=>{
-  api('/store/dashboard').then(setD).catch(e=>setError(e.message));
+ const load=({silent=false}={})=>{
+  api('/store/dashboard').then(setD).catch(e=>{if(!silent)setError(e.message);});
   api('/store/commissions').then(setComm).catch(()=>{});
- },[]);
+ };
+
+ useEffect(()=>{load();},[]);
+ useLiveSync(load,{intervalMs:10000});
 
  const unpaidCount=Number(comm?.summary?.unpaid_count||0);
  const unpaidAmount=Number(comm?.summary?.unpaid_amount||0);

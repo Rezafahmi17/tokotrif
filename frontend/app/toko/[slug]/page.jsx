@@ -4,6 +4,7 @@ import {useParams} from 'next/navigation';
 import {Store,MapPin,ShieldCheck} from 'lucide-react';
 import ProductCard from '@/components/product/ProductCard';
 import {api,imageSrc} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 import {Empty,Skeleton} from '@/components/ui/Elements';
 
 export default function Page(){
@@ -12,10 +13,15 @@ export default function Page(){
  const [error,setError]=useState('');
  const [logoBroken,setLogoBroken]=useState(false);
 
+ const load=({silent=false}={})=>{
+  api(`/catalog/stores/${slug}`).then(setData).catch(e=>{if(!silent)setError(e.message);});
+ };
+
  useEffect(()=>{
   setLogoBroken(false);
-  api(`/catalog/stores/${slug}`).then(setData).catch(e=>setError(e.message));
+  load();
  },[slug]);
+ useLiveSync(load,{intervalMs:15000});
 
  const logo=imageSrc(data?.logo_url);
 

@@ -6,7 +6,8 @@ import {StatCards,Table} from '@/components/ui/AdminBits';
 import {Button} from '@/components/ui/Elements';
 import {useToast} from '@/components/ui/Toast';
 import {useAuth} from '@/context/AuthContext';
-import {api,rp,dateID,imageSrc} from '@/lib/api';
+import {api,rp,dateID,imageSrc,fmtPct} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 const commStatusLabel={
  unpaid:{text:'Belum Dibayar',cls:'status-rejected'},
@@ -25,18 +26,23 @@ export default function Page(){
  const [busy,setBusy]=useState(false);
  const [previewModal,setPreviewModal]=useState(null);
 
- const load=async()=>{
+ const load=async({silent=false}={})=>{
   try{
    const res=await api('/store/commissions');
    setData(res);
    const unpaidIds=(res.items||[]).filter(i=>['unpaid','rejected'].includes(i.status)).map(i=>i.id);
-   setSelectedIds(unpaidIds);
+   setSelectedIds(prev=>{
+    if(!silent||!prev.length)return unpaidIds;
+    const stillValid=prev.filter(id=>unpaidIds.includes(id));
+    return stillValid.length?stillValid:unpaidIds;
+   });
   }catch(e){
-   show(e.message,'error');
+   if(!silent)show(e.message,'error');
   }
  };
 
  useEffect(()=>{load();},[]);
+ useLiveSync(load,{intervalMs:10000});
 
  const uploadProof=async file=>{
   if(!file)return;
@@ -88,7 +94,7 @@ export default function Page(){
   <DashboardShell kind="store">
    <h1>Komisi Penjualan & Pembayaran QRIS</h1>
    <p className="dashboard-subtitle">
-    Setiap barang yang laku terjual dikenakan komisi platform untuk Super Admin yang dibayarkan melalui QRIS.
+    Setiap barang yang laku terjual dikenakan pajak komisi persentase ({fmtPct(data?.config?.commission_percent??5)}) dari harga barang untuk Super Admin via QRIS.
    </p>
 
    {/* Peringatan Sanksi / Penangguhan Toko */}
@@ -133,7 +139,7 @@ export default function Page(){
        <span className="badge status-approved" style={{marginBottom:10}}>QRIS RESMI SUPER ADMIN</span>
        <h3 style={{margin:0,fontSize:17}}>{data.config?.qris_merchant_name||'KampusBalik Official'}</h3>
        <p className="muted text-xs" style={{margin:'4px 0 16px'}}>
-        Tarif Komisi: <b>{rp(data.config?.commission_per_item||2000)} / barang laku</b>
+        Tarif Pajak Komisi: <b style={{color:'#1669e8'}}>{fmtPct(data.config?.commission_percent??5)} dari harga setiap barang terjual</b>
        </p>
 
        {data.config?.qris_image_url?(
@@ -186,12 +192,14 @@ export default function Page(){
           </div>
           <div style={{maxHeight:150,overflowY:'auto',display:'grid',gap:6}}>
            {unpaidItems.map(item=>(
-            <label key={item.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'8px 10px',background:'#ffffff',borderRadius:8,border:'1px solid #cbd5e1',cursor:'pointer',fontSize:12.5}}>
+            <label key={item.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'8px 10px',background:'#ffffff',borderRadius:8,border:'1px solid #cbd5e1',cursor:'pointer',fontSize:12.5,gap:10}}>
              <span style={{display:'flex',alignItems:'center',gap:8}}>
               <input type="checkbox" checked={selectedIds.includes(item.id)} onChange={()=>toggleSelect(item.id)}/>
-              <b>{item.order_code}</b> ({item.items_sold} barang × {rp(item.commission_per_item)})
+              <span>
+               <b>{item.order_code}</b> ({item.items_sold} barang · {fmtPct(item.commission_percent||0)} dari {rp(item.order_total||0)})
+              </span>
              </span>
-             <b style={{color:'#dc2626'}}>{rp(item.total_commission)}</b>
+             <b style={{color:'#dc2626',whiteSpace:'nowrap'}}>{rp(item.total_commission)}</b>
             </label>
            ))}
           </div>
@@ -231,7 +239,7 @@ export default function Page(){
        Daftar otomatis komisi Super Admin dari setiap pesanan yang telah lunas.
       </p>
       <Table
-       headers={['Kode Pesanan','Tanggal Laku','Barang Terjual','Komisi / Barang','Total Komisi','Status','Bukti QRIS']}
+       headers={['Kode Pesanan','Tanggal Laku','Rincian Barang Terjual','Tarif (%)','Total Komisi','Status','Bukti QRIS']}
        items={data.items||[]}
        empty="Belum ada tagihan komisi penjualan."
        render={c=>{
@@ -240,9 +248,20 @@ export default function Page(){
          <>
           <td><b>{c.order_code}</b></td>
           <td><small className="muted">{dateID(c.created_at)}</small></td>
-          <td><b>{c.items_sold}</b> unit</td>
-          <td>{rp(c.commission_per_item)}</td>
-          <td><b style={{color:'#0f172a'}}>{rp(c.total_commission)}</b></td>
+          <td>
+           <b>{c.items_sold} unit</b> <small className="muted">(Total: {rp(c.order_total||0)})</small>
+           {c.order_items?.length>0&&(
+            <div style={{fontSize:11,color:'#475569',marginTop:3,display:'grid',gap:2}}>
+             {c.order_items.slice(0,3).map((oi,idx)=>(
+              <span key={idx}>
+               {oi.product_name} ({oi.qty}×{rp(oi.unit_price)}) → <b>{rp(oi.item_commission)}</b>
+              </span>
+             ))}
+            </div>
+           )}
+          </td>
+          <td><span className="badge status-confirmed">{fmtPct(c.commission_percent||0)}</span></td>
+          <td><b style={{color:'#1669e8'}}>{rp(c.total_commission)}</b></td>
           <td>
            <span className={`badge ${st.cls}`}>{st.text}</span>
            {c.rejection_reason&&<div style={{fontSize:11,color:'#dc2626',marginTop:3}}>Alasan: {c.rejection_reason}</div>}

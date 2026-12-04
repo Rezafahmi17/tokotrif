@@ -6,6 +6,7 @@ import RouteGuard from '@/components/ui/RouteGuard';
 import {useCart} from '@/context/CartContext';
 import {useToast} from '@/components/ui/Toast';
 import {api,rp,imageSrc} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 import {Button,Empty} from '@/components/ui/Elements';
 
 export default function Page(){
@@ -14,8 +15,9 @@ export default function Page(){
  const {refresh}=useCart();
  const {show}=useToast();
 
- const load=()=>api('/cart').then(setCart).catch(e=>show(e.message,'error'));
+ const load=({silent=false}={})=>api('/cart').then(setCart).catch(e=>{if(!silent)show(e.message,'error');});
  useEffect(()=>{load();},[]);
+ useLiveSync(load,{intervalMs:12000});
 
  const update=async(id,qty,maxAvail)=>{
   if(qty<1)return;

@@ -59,6 +59,12 @@ const strict = rateLimit({
     message: "Terlalu banyak percobaan, coba lagi dalam 15 menit",
   },
 });
+app.use("/api", (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  next();
+});
 app.use("/api", general);
 const sendMediaBuffer = (req, res, mime, buf) => {
   res.setHeader("Content-Type", mime || "application/octet-stream");

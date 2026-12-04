@@ -5,6 +5,7 @@ import {ArrowRight,ArrowUpRight,ShieldCheck,MessagesSquare,PackageCheck,Wallet,M
 import ProductCard from '@/components/product/ProductCard';
 import {Empty,Skeleton} from '@/components/ui/Elements';
 import {api,imageSrc} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 const icons={Laptop,Smartphone,Shirt,House,Dumbbell,Sparkles,CarFront,PawPrint,Gamepad2};
 const advantages=[
@@ -42,7 +43,11 @@ function ProductSection({title,subtitle,items,link='/cari'}){
 
 export default function Home(){
  const [data,setData]=useState(null),[error,setError]=useState(''),[slide,setSlide]=useState(0);
- useEffect(()=>{api('/catalog/home').then(setData).catch(e=>setError(e.message));},[]);
+ const load=({silent=false}={})=>{
+  api('/catalog/home').then(setData).catch(e=>{if(!silent)setError(e.message);});
+ };
+ useEffect(()=>{load();},[]);
+ useLiveSync(load,{intervalMs:20000});
  useEffect(()=>{
   if(!data)return;
   const count=data.banners.filter(b=>b.placement==='hero').length;

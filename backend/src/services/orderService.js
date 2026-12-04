@@ -2,6 +2,7 @@ import {db,one,rows,tx} from '../config/db.js';
 import {fail,pageOptions,pagination} from '../utils/common.js';
 import {assertTransition} from './orderStateMachine.js';
 import {notify,emitNotification} from './notificationService.js';
+import {ensureCommissionSchema} from './commissionService.js';
 
 async function history(c,id,from,to,actor,note=''){await c.query('INSERT INTO order_status_history(order_id,from_status,to_status,actor_user_id,note) VALUES(?,?,?,?,?)',[id,from,to,actor,note]);}
 async function getWithDetails(order){if(!order)fail(404,'Pesanan tidak ditemukan');
@@ -71,6 +72,7 @@ export async function confirm(storeId,id,actor,location,meetingAt){
 }
 
 export async function paid(storeId,id,actor){
+ await ensureCommissionSchema();
  const result=await tx(async c=>{
   const o=await one('SELECT * FROM orders WHERE id=? AND store_id=? FOR UPDATE',[id,storeId],c);if(!o)fail(404,'Pesanan tidak ditemukan');assertTransition(o.status,'paid','admin_toko');
   const items=await rows('SELECT * FROM order_items WHERE order_id=? ORDER BY product_id',[id],c);
@@ -88,14 +90,20 @@ export async function paid(storeId,id,actor){
   await history(c,id,'confirmed','paid',actor,'Uang tunai diterima dan stok resmi terjual');
   await c.query('UPDATE stores SET last_active_at=NOW() WHERE id=?',[storeId]);
 
-  // Hitung komisi Super Admin per barang yang laku terjual
-  const commSetting=await one("SELECT `value` FROM settings WHERE `key`='commission_per_item'",[],c);
-  const commPerItem=Number(commSetting?.value||2000);
-  const totalComm=Math.max(0,totalItemsSold*commPerItem);
+  // Hitung komisi Super Admin berdasarkan persentase (%) dari harga masing-masing barang terjual
+  const commSetting=await one("SELECT `value` FROM settings WHERE `key`='commission_percent'",[],c);
+  const commPercentRaw=commSetting?.value!==undefined?Number(commSetting.value):5;
+  const commPercent=Number.isNaN(commPercentRaw)||commPercentRaw<0||commPercentRaw>100?5:commPercentRaw;
+  let totalComm=0;
+  for(const it of items){
+   const lineTotal=Number(it.line_total||Number(it.unit_price)*Number(it.qty));
+   totalComm+=Math.round((lineTotal*commPercent)/100);
+  }
+  const avgPerItem=totalItemsSold>0?Math.round(totalComm/totalItemsSold):0;
   if(totalComm>0){
    await c.query(
-    'INSERT INTO store_commissions(store_id,order_id,order_code,items_sold,commission_per_item,total_commission,status) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE items_sold=VALUES(items_sold),total_commission=VALUES(total_commission)',
-    [storeId,id,o.code,totalItemsSold,commPerItem,totalComm,'unpaid']
+    'INSERT INTO store_commissions(store_id,order_id,order_code,items_sold,commission_per_item,commission_percent,order_total,total_commission,status) VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE items_sold=VALUES(items_sold),commission_per_item=VALUES(commission_per_item),commission_percent=VALUES(commission_percent),order_total=VALUES(order_total),total_commission=VALUES(total_commission)',
+    [storeId,id,o.code,totalItemsSold,avgPerItem,commPercent,Number(o.total||0),totalComm,'unpaid']
    );
   }
 
@@ -116,7 +124,7 @@ export async function paid(storeId,id,actor){
   if(storeSuspendedNow&&storeInfo){
    sellerNotif=await notify(storeInfo.owner_user_id,'store_sanction','Sanksi Penangguhan Toko (2x Komisi Belum Dibayar)',`Toko Anda ditangguhkan otomatis karena belum membayar komisi QRIS sebanyak ${unpaidCount} kali. Lunasi segera di menu Komisi QRIS untuk mengaktifkan kembali toko.`,'/admin-toko/komisi',c);
   }else if(totalComm>0&&storeInfo){
-   sellerNotif=await notify(storeInfo.owner_user_id,'commission_bill',`Tagihan Komisi QRIS (${o.code})`,`Komisi penjualan ${totalItemsSold} barang sebesar Rp ${totalComm.toLocaleString('id-ID')}. Segera bayar via QRIS agar tidak terkena sanksi.`,'/admin-toko/komisi',c);
+   sellerNotif=await notify(storeInfo.owner_user_id,'commission_bill',`Tagihan Komisi QRIS (${o.code})`,`Komisi ${commPercent}% dari penjualan ${totalItemsSold} barang sebesar Rp ${totalComm.toLocaleString('id-ID')}. Segera bayar via QRIS agar tidak terkena sanksi.`,'/admin-toko/komisi',c);
   }
   return {status:'paid',notification,sellerNotif,storeSuspendedNow};
  });

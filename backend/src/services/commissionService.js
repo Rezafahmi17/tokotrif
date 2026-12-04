@@ -14,7 +14,9 @@ export async function ensureCommissionSchema(){
     order_id BIGINT UNSIGNED NOT NULL UNIQUE,
     order_code VARCHAR(40) NOT NULL,
     items_sold INT UNSIGNED NOT NULL DEFAULT 1,
-    commission_per_item DECIMAL(12,2) NOT NULL,
+    commission_per_item DECIMAL(12,2) NOT NULL DEFAULT 0,
+    commission_percent DECIMAL(5,2) NULL,
+    order_total DECIMAL(12,2) NULL,
     total_commission DECIMAL(12,2) NOT NULL,
     status ENUM('unpaid','waiting_verification','paid','rejected') NOT NULL DEFAULT 'unpaid',
     proof_url VARCHAR(500) NULL,
@@ -27,6 +29,8 @@ export async function ensureCommissionSchema(){
     INDEX idx_comm_store_status(store_id,status)
    ) ENGINE=InnoDB
   `);
+  try{await db.query('ALTER TABLE store_commissions ADD COLUMN commission_percent DECIMAL(5,2) NULL AFTER commission_per_item');}catch{}
+  try{await db.query('ALTER TABLE store_commissions ADD COLUMN order_total DECIMAL(12,2) NULL AFTER commission_percent');}catch{}
   schemaEnsured=true;
  }catch(e){
   console.warn('ensureCommissionSchema warning:',e.message);
@@ -35,10 +39,13 @@ export async function ensureCommissionSchema(){
 
 export async function getQrisConfig(){
  await ensureCommissionSchema();
- const data=await rows("SELECT `key`,`value` FROM settings WHERE `key` IN ('commission_per_item','qris_image_url','qris_merchant_name')");
+ const data=await rows("SELECT `key`,`value` FROM settings WHERE `key` IN ('commission_percent','commission_per_item','qris_image_url','qris_merchant_name')");
  const map=Object.fromEntries(data.map(r=>[r.key,r.value]));
+ const pctRaw=map.commission_percent!==undefined?Number(map.commission_percent):5;
+ const pct=Number.isNaN(pctRaw)||pctRaw<0||pctRaw>100?5:pctRaw;
  return {
-  commission_per_item:Number(map.commission_per_item||2000),
+  commission_percent:pct,
+  commission_per_item:Number(map.commission_per_item||0),
   qris_image_url:map.qris_image_url||null,
   qris_merchant_name:map.qris_merchant_name||'KampusBalik Official (Super Admin)'
  };
@@ -46,10 +53,11 @@ export async function getQrisConfig(){
 
 export async function updateQrisConfig(body){
  await ensureCommissionSchema();
- if(body.commission_per_item!==undefined){
-  const val=Number(body.commission_per_item);
-  if(Number.isNaN(val)||val<0)fail(422,'Nominal komisi per barang tidak valid');
-  await db.query("INSERT INTO settings(`key`,`value`) VALUES('commission_per_item',?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)",[String(Math.round(val))]);
+ if(body.commission_percent!==undefined){
+  const val=Number(body.commission_percent);
+  if(Number.isNaN(val)||val<0||val>100)fail(422,'Persentase komisi harus antara 0% sampai 100%');
+  const clean=Math.round(val*100)/100;
+  await db.query("INSERT INTO settings(`key`,`value`) VALUES('commission_percent',?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)",[String(clean)]);
  }
  if(body.qris_image_url!==undefined){
   await db.query("INSERT INTO settings(`key`,`value`) VALUES('qris_image_url',?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)",[body.qris_image_url||'']);
@@ -60,14 +68,48 @@ export async function updateQrisConfig(body){
  return getQrisConfig();
 }
 
+async function attachOrderItems(items){
+ if(!items.length)return items;
+ const orderIds=[...new Set(items.map(i=>i.order_id).filter(Boolean))];
+ if(!orderIds.length)return items;
+ const orderItems=await rows(
+  `SELECT order_id,product_name,unit_price,qty,line_total FROM order_items WHERE order_id IN (${orderIds.map(()=>'?').join(',')}) ORDER BY id`,
+  orderIds
+ );
+ const byOrder=new Map();
+ for(const oi of orderItems){
+  if(!byOrder.has(oi.order_id))byOrder.set(oi.order_id,[]);
+  byOrder.get(oi.order_id).push(oi);
+ }
+ return items.map(item=>{
+  const lineItems=byOrder.get(item.order_id)||[];
+  const orderTotal=Number(item.order_total||lineItems.reduce((s,x)=>s+Number(x.line_total||0),0));
+  const pct=item.commission_percent!==null&&item.commission_percent!==undefined
+   ?Number(item.commission_percent)
+   :(orderTotal>0?Math.round((Number(item.total_commission)/orderTotal)*10000)/100:0);
+  return {
+   ...item,
+   order_total:orderTotal,
+   commission_percent:pct,
+   order_items:lineItems.map(li=>({
+    ...li,
+    item_commission:item.commission_percent!==null&&item.commission_percent!==undefined
+     ?Math.round((Number(li.line_total)*Number(item.commission_percent))/100)
+     :Math.round((Number(li.line_total)*pct)/100)
+   }))
+  };
+ });
+}
+
 export async function getStoreCommissions(storeId){
  const config=await getQrisConfig();
  const store=await one('SELECT id,name,status,rejection_reason FROM stores WHERE id=?',[storeId]);
- const items=await rows(`SELECT sc.*,o.total order_total,o.paid_at order_paid_at
+ const rawItems=await rows(`SELECT sc.*,COALESCE(sc.order_total,o.total) order_total,o.paid_at order_paid_at
   FROM store_commissions sc
   LEFT JOIN orders o ON o.id=sc.order_id
   WHERE sc.store_id=?
   ORDER BY FIELD(sc.status,'unpaid','rejected','waiting_verification','paid'),sc.created_at DESC`,[storeId]);
+ const items=await attachOrderItems(rawItems);
  const summary=await one(`SELECT
   COALESCE(SUM(CASE WHEN status IN ('unpaid','rejected') THEN total_commission ELSE 0 END),0) unpaid_amount,
   COUNT(CASE WHEN status IN ('unpaid','rejected') THEN 1 END) unpaid_count,
@@ -115,14 +157,16 @@ export async function adminListCommissions(q){
  if(q.store_id){where.push('sc.store_id=?');args.push(Number(q.store_id));}
  if(q.q){where.push('(s.name LIKE ? OR sc.order_code LIKE ? OR u.name LIKE ?)');args.push(`%${q.q}%`,`%${q.q}%`,`%${q.q}%`);}
  const w=where.join(' AND ');
- const items=await rows(`SELECT sc.*,s.name store_name,s.status store_status,u.name owner_name,u.email owner_email,
+ const rawItems=await rows(`SELECT sc.*,COALESCE(sc.order_total,o.total) order_total,s.name store_name,s.status store_status,u.name owner_name,u.email owner_email,
   (SELECT COUNT(*) FROM store_commissions sc2 WHERE sc2.store_id=sc.store_id AND sc2.status IN ('unpaid','rejected')) store_unpaid_count
   FROM store_commissions sc
   JOIN stores s ON s.id=sc.store_id
   JOIN users u ON u.id=s.owner_user_id
+  LEFT JOIN orders o ON o.id=sc.order_id
   WHERE ${w}
   ORDER BY FIELD(sc.status,'waiting_verification','unpaid','rejected','paid'),sc.created_at DESC
   LIMIT ? OFFSET ?`,[...args,p.limit,p.offset]);
+ const items=await attachOrderItems(rawItems);
  const count=await one(`SELECT COUNT(*) total FROM store_commissions sc JOIN stores s ON s.id=sc.store_id JOIN users u ON u.id=s.owner_user_id WHERE ${w}`,args);
  const totals=await one(`SELECT
   COALESCE(SUM(CASE WHEN status='paid' THEN total_commission ELSE 0 END),0) total_revenue,

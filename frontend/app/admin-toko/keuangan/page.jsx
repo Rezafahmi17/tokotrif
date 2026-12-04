@@ -7,6 +7,7 @@ import {StatCards,Table} from '@/components/ui/AdminBits';
 import {Button} from '@/components/ui/Elements';
 import {useToast} from '@/components/ui/Toast';
 import {api,API,rp,dateID} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 export default function Page(){
  const {show}=useToast();
@@ -17,12 +18,13 @@ export default function Page(){
  const [form,setForm]=useState({category:'Operasional',amount:'',description:'',trx_date:new Date().toISOString().slice(0,10)});
  const [busy,setBusy]=useState(false);
 
- const load=()=>{
+ const load=({silent=false}={})=>{
   const q=`from=${from}&to=${to}`;
-  api(`/store/finance/summary?${q}`).then(setSummary).catch(e=>show(e.message,'error'));
+  api(`/store/finance/summary?${q}`).then(setSummary).catch(e=>{if(!silent)show(e.message,'error');});
   api(`/store/finance/transactions?${q}&limit=60`).then(d=>setTransactions(d.items||[])).catch(()=>{});
  };
  useEffect(()=>{load();},[from,to]);
+ useLiveSync(load,{intervalMs:12000});
 
  const expense=async e=>{
   e.preventDefault();

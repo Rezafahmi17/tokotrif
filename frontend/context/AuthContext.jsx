@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { api } from "@/lib/api";
+import { useLiveSync } from "@/lib/useLiveSync";
 const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null),
@@ -16,9 +17,11 @@ export function AuthProvider({ children }) {
       const u = await api("/auth/me");
       setUser(u);
       return u;
-    } catch {
-      setUser(null);
-      if (typeof window !== "undefined") localStorage.removeItem("kb_token");
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        setUser(null);
+        if (typeof window !== "undefined") localStorage.removeItem("kb_token");
+      }
       return null;
     } finally {
       setLoading(false);
@@ -27,6 +30,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+  useLiveSync(() => {
+    if (typeof window !== "undefined" && localStorage.getItem("kb_token")) {
+      refresh();
+    }
+  }, { intervalMs: 15000, enabled: Boolean(user) });
   const login = async (email, password) => {
     const res = await api("/auth/login", {
       method: "POST",

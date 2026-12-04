@@ -148,10 +148,11 @@ export async function updateSettings(body){
   if(!Number.isInteger(days)||days<1||days>365)fail(422,'Batas hari harus antara 1 dan 365');
   await db.query('INSERT INTO settings (`key`,`value`) VALUES(?,?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)',['inactive_days',String(days)]);
  }
- if(body.commission_per_item!==undefined){
-  const comm=Number(body.commission_per_item);
-  if(Number.isNaN(comm)||comm<0)fail(422,'Komisi per barang tidak valid');
-  await db.query('INSERT INTO settings (`key`,`value`) VALUES(?,?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)',['commission_per_item',String(Math.round(comm))]);
+ if(body.commission_percent!==undefined){
+  const comm=Number(body.commission_percent);
+  if(Number.isNaN(comm)||comm<0||comm>100)fail(422,'Persentase komisi harus antara 0% sampai 100%');
+  const clean=Math.round(comm*100)/100;
+  await db.query('INSERT INTO settings (`key`,`value`) VALUES(?,?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)',['commission_percent',String(clean)]);
  }
  if(body.qris_merchant_name!==undefined){
   await db.query('INSERT INTO settings (`key`,`value`) VALUES(?,?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)',['qris_merchant_name',String(body.qris_merchant_name||'KampusBalik Official (Super Admin)')]);
