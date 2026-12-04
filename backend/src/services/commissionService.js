@@ -236,21 +236,22 @@ export async function adminListCommissions(q){
   GROUP BY s.id,s.name,s.city,s.status,s.rejection_reason,u.name,u.email
   ORDER BY unpaid_count DESC,unpaid_total DESC`);
  const storeRatesRaw=await rows(`SELECT s.id,s.name,s.city,s.status,u.name owner_name,u.email owner_email,
-  COUNT(p.id) product_count,
-  COALESCE(MIN(p.price),0) min_price,
-  COALESCE(MAX(p.price),0) max_price
+  COALESCE(SUM(CASE WHEN sc.status='paid' THEN sc.total_commission ELSE 0 END),0) paid_commission_total,
+  COALESCE(SUM(CASE WHEN sc.status='paid' THEN sc.items_sold ELSE 0 END),0) paid_items_sold,
+  COUNT(CASE WHEN sc.status='waiting_verification' THEN 1 END) waiting_count,
+  COALESCE(SUM(CASE WHEN sc.status='waiting_verification' THEN sc.total_commission ELSE 0 END),0) waiting_total,
+  COUNT(CASE WHEN sc.status IN ('unpaid','rejected') THEN 1 END) unpaid_count,
+  COALESCE(SUM(CASE WHEN sc.status IN ('unpaid','rejected') THEN sc.total_commission ELSE 0 END),0) unpaid_total
   FROM stores s
   JOIN users u ON u.id=s.owner_user_id
-  LEFT JOIN products p ON p.store_id=s.id AND p.status='active' AND p.deleted_at IS NULL
+  LEFT JOIN store_commissions sc ON sc.store_id=s.id
   WHERE s.deleted_at IS NULL
   GROUP BY s.id,s.name,s.city,s.status,u.name,u.email
-  ORDER BY FIELD(s.status,'approved','pending','suspended','rejected'),s.name ASC`);
+  ORDER BY unpaid_count DESC,paid_commission_total DESC,s.name ASC`);
  const activePct=Number(config.commission_percent||0);
  const storeRates=storeRatesRaw.map(sr=>({
   ...sr,
-  commission_percent:activePct,
-  min_commission:Math.round((Number(sr.min_price||0)*activePct)/100),
-  max_commission:Math.round((Number(sr.max_price||0)*activePct)/100)
+  commission_percent:activePct
  }));
  return {config,totals,delinquentStores,storeRates,items,pagination:pagination(count.total,p)};
 }

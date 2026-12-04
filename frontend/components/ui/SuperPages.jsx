@@ -508,57 +508,70 @@ export default function SuperPages({kind}){
        </div>
       )}
 
-      {/* Daftar Tarif Komisi Aktif yang Berlaku Otomatis di Seluruh Toko */}
+      {/* Ringkasan Penerapan Tarif & Kepatuhan Komisi Per Toko */}
       {commData.storeRates?.length>0&&(
        <div className="panel" style={{marginBottom:24}}>
         <div className="between" style={{flexWrap:'wrap',gap:10,marginBottom:14}}>
          <div>
           <h3 style={{margin:0,display:'flex',alignItems:'center',gap:8}}>
-           <Store size={19} color="#1669e8"/> Penerapan Tarif Komisi Aktif di Semua Toko
+           <Store size={19} color="#1669e8"/> Monitoring Tarif & Kepatuhan Komisi Toko
           </h3>
           <p className="muted text-xs" style={{marginTop:3}}>
-           Seluruh toko di bawah ini otomatis menggunakan tarif terbaru <b>{fmtPct(commData.config?.commission_percent??commConfig.commission_percent)}</b> untuk setiap barang yang terjual.
+           Seluruh toko aktif otomatis terhubung dengan tarif komisi <b>{fmtPct(commData.config?.commission_percent??commConfig.commission_percent)}</b> beserta rekap setoran dan kepatuhannya.
           </p>
          </div>
          <span className="badge status-approved" style={{fontSize:11.5,padding:'5px 12px'}}>
-          Tersinkronisasi Otomatis ({fmtPct(commData.config?.commission_percent??commConfig.commission_percent)})
+          Tarif Berlaku: {fmtPct(commData.config?.commission_percent??commConfig.commission_percent)} / transaksi
          </span>
         </div>
         <Table
-         headers={['Toko & Pemilik','Status Toko','Produk Aktif','Tarif Komisi Aktif','Estimasi Komisi / Barang']}
+         headers={['Toko & Pemilik','Status Toko','Tarif Berlaku','Total Setoran Lunas','Status Kepatuhan Komisi']}
          items={commData.storeRates}
-         render={sr=>(
-          <>
-           <td>
-            <b>{sr.name}</b><br/>
-            <small className="muted">{sr.owner_name} · {sr.city}</small>
-           </td>
-           <td><Status status={sr.status} type="store"/></td>
-           <td><b>{sr.product_count}</b> produk</td>
-           <td>
-            <span className="badge status-confirmed" style={{fontSize:12,padding:'4px 10px'}}>
-             {fmtPct(sr.commission_percent)}
-            </span>
-           </td>
-           <td>
-            {Number(sr.product_count)>0?(
-             Number(sr.min_price)===Number(sr.max_price)?(
-              <>
-               <b style={{color:'#1669e8'}}>{rp(sr.min_commission)}</b>
-               <br/><small className="muted">dari harga {rp(sr.min_price)}</small>
-              </>
+         render={sr=>{
+          const unpaidCount=Number(sr.unpaid_count||0);
+          const waitingCount=Number(sr.waiting_count||0);
+          return (
+           <>
+            <td>
+             <b>{sr.name}</b><br/>
+             <small className="muted">{sr.owner_name} · {sr.city}</small>
+            </td>
+            <td><Status status={sr.status} type="store"/></td>
+            <td>
+             <span className="badge status-confirmed" style={{fontSize:12,padding:'4px 10px'}}>
+              {fmtPct(sr.commission_percent)}
+             </span>
+            </td>
+            <td>
+             <b style={{color:Number(sr.paid_commission_total)>0?'#0f172a':'#64748b'}}>
+              {rp(sr.paid_commission_total||0)}
+             </b>
+             <br/>
+             <small className="muted">{Number(sr.paid_items_sold||0)} barang terjual</small>
+            </td>
+            <td>
+             {unpaidCount>=2?(
+              <div>
+               <span className="badge status-rejected">Menunggak {unpaidCount}x (Wajib Sanksi)</span>
+               <div><small style={{color:'#dc2626',fontSize:11,fontWeight:700}}>Tunggakan: {rp(sr.unpaid_total)}</small></div>
+              </div>
+             ):unpaidCount===1?(
+              <div>
+               <span className="badge status-pending">Peringatan (1x Belum Bayar)</span>
+               <div><small style={{color:'#b45309',fontSize:11,fontWeight:700}}>Tagihan: {rp(sr.unpaid_total)}</small></div>
+              </div>
+             ):waitingCount>0?(
+              <div>
+               <span className="badge status-pending">{waitingCount}x Menunggu Verifikasi QRIS</span>
+               <div><small className="muted" style={{fontSize:11}}>Nominal: {rp(sr.waiting_total)}</small></div>
+              </div>
              ):(
-              <>
-               <b style={{color:'#1669e8'}}>{rp(sr.min_commission)} – {rp(sr.max_commission)}</b>
-               <br/><small className="muted">harga {rp(sr.min_price)} – {rp(sr.max_price)}</small>
-              </>
-             )
-            ):(
-             <span className="muted text-xs">Belum ada produk</span>
-            )}
-           </td>
-          </>
-         )}
+              <span className="badge status-approved">Tertib · Bebas Tunggakan</span>
+             )}
+            </td>
+           </>
+          );
+         }}
         />
        </div>
       )}
