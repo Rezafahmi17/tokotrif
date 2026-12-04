@@ -73,7 +73,7 @@ export default function AuthPages({kind}){
     if(!ktmUrl||!faceUrl){
      throw new Error('Wajib mengunggah Foto KTM Mahasiswa dan Foto Muka Penjual untuk verifikasi toko.');
     }
-    await api('/auth/open-store',{
+    const openRes=await api('/auth/open-store',{
      method:'POST',
      body:{
       storeName:form.storeName,
@@ -86,6 +86,9 @@ export default function AuthPages({kind}){
       face_url:faceUrl
      }
     });
+    if(openRes?.token&&typeof window!=='undefined'){
+     localStorage.setItem('kb_token',openRes.token);
+    }
     await refresh();
     show('Pendaftaran toko & dokumen KTM berhasil dikirim! Menunggu verifikasi Super Admin.');
     router.replace('/menunggu-verifikasi');

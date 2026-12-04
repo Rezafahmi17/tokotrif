@@ -1,7 +1,8 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {Search,SlidersHorizontal,X,RotateCcw,MapPin,Tag,Sparkles,Filter,ChevronDown} from 'lucide-react';
+import {Search,SlidersHorizontal,X,RotateCcw,MapPin,Tag,Sparkles,Filter} from 'lucide-react';
 import {api} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 import ProductCard from './ProductCard';
 import {Button,Empty,Skeleton,Pagination} from '@/components/ui/Elements';
 
@@ -29,9 +30,11 @@ export default function Listing({initialCategory=''}){
   api('/catalog/categories').then(setCats).catch(()=>{});
  },[initialCategory]);
 
- useEffect(()=>{
-  setProducts(null);
-  setError('');
+ const loadProducts=({silent=false}={})=>{
+  if(!silent){
+   setProducts(null);
+   setError('');
+  }
   const query=new URLSearchParams({
    ...Object.fromEntries(Object.entries(filter).filter(([,v])=>v)),
    page:String(page),
@@ -39,8 +42,13 @@ export default function Listing({initialCategory=''}){
   });
   api(`/catalog/products?${query.toString()}`)
    .then(setProducts)
-   .catch(e=>setError(e.message));
+   .catch(e=>{if(!silent)setError(e.message);});
+ };
+
+ useEffect(()=>{
+  loadProducts({silent:false});
  },[filter,page]);
+ useLiveSync(loadProducts,{intervalMs:15000});
 
  const apply=e=>{
   if(e)e.preventDefault();

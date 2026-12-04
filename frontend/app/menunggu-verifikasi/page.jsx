@@ -1,15 +1,17 @@
 'use client';
 import {useState,useEffect} from 'react';
 import Link from 'next/link';
+import {useRouter} from 'next/navigation';
 import RouteGuard from '@/components/ui/RouteGuard';
 import {useAuth} from '@/context/AuthContext';
 import {useToast} from '@/components/ui/Toast';
 import {Clock,IdCard,CheckCircle2,ShieldAlert,QrCode,ArrowRight} from 'lucide-react';
 import {Button} from '@/components/ui/Elements';
-import {api,imageSrc} from '@/lib/api';
+import {api,imageSrc,storeStatuses} from '@/lib/api';
+import {useLiveSync} from '@/lib/useLiveSync';
 
 export default function Page(){
- const {user,refresh}=useAuth(),{show}=useToast();
+ const {user,refresh}=useAuth(),{show}=useToast(),router=useRouter();
  const [ktmUrl,setKtmUrl]=useState('');
  const [faceUrl,setFaceUrl]=useState('');
  const [nim,setNim]=useState('');
@@ -17,10 +19,15 @@ export default function Page(){
 
  useEffect(()=>{
   if(!user)return;
-  setNim(user.nim||'');
-  setKtmUrl(user.store?.ktm_url||user.ktm_url||'');
-  setFaceUrl(user.store?.face_url||user.face_url||'');
- },[user]);
+  setNim(prev=>prev||user.nim||'');
+  setKtmUrl(prev=>prev||user.store?.ktm_url||user.ktm_url||'');
+  setFaceUrl(prev=>prev||user.store?.face_url||user.face_url||'');
+  if(user.store?.status==='approved'){
+   router.replace('/admin-toko');
+  }
+ },[user,router]);
+
+ useLiveSync(()=>{refresh();},{intervalMs:6000,enabled:Boolean(user&&user.store?.status!=='approved')});
 
  const uploadDoc=async(type,file)=>{
   if(!file)return;
@@ -84,14 +91,20 @@ export default function Page(){
        <Clock size={52} color="#d97706" style={{margin:'0 auto 14px'}}/>
        <h1 style={{fontSize:26}}>Verifikasi Toko & KTM Penjual</h1>
        <p className="muted" style={{margin:'10px 0 20px'}}>
-        Status tokomu: <b style={{textTransform:'uppercase'}}>{user?.store?.status}</b>.{' '}
-        {user?.store?.status==='rejected'
-         ? `Alasan penolakan: ${user.store.rejection_reason||'-'}`
-         : 'Super Admin sedang meninjau KTM Mahasiswa dan Foto Muka Penjual sebelum mengaktifkan akses toko.'}
+        Status tokomu:{' '}
+        <span className={`badge status-${user?.store?.status||'pending'}`} style={{marginLeft:4}}>
+         {storeStatuses[user?.store?.status]||user?.store?.status||'Menunggu Verifikasi'}
+        </span>
+        <br/>
+        <span style={{display:'inline-block',marginTop:8}}>
+         {user?.store?.status==='rejected'
+          ? `Alasan penolakan: ${user.store.rejection_reason||'-'}`
+          : 'Super Admin sedang meninjau KTM Mahasiswa dan Foto Muka Penjual sebelum mengaktifkan akses toko. Halaman ini akan otomatis masuk ke Dashboard begitu disetujui.'}
+        </span>
        </p>
 
        {user?.store?.status==='approved'?(
-        <a className="btn btn-primary" href="/admin-toko">Masuk Dashboard Toko</a>
+        <Link className="btn btn-primary" href="/admin-toko">Masuk Dashboard Toko</Link>
        ):(
         <form onSubmit={saveDocs} style={{textAlign:'left',background:'#f8fafc',padding:20,borderRadius:12,border:'1px solid #e2e8f0',marginTop:16}}>
          <h3 style={{fontSize:15,marginBottom:12,display:'flex',alignItems:'center',gap:6}}>
@@ -105,15 +118,15 @@ export default function Page(){
           <div className="form-field">
            <label>1. Foto KTM Mahasiswa</label>
            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>uploadDoc('ktm',e.target.files?.[0])}/>
-           {ktmUrl&&<img src={imageSrc(ktmUrl)} alt="KTM" style={{marginTop:8,height:95,objectFit:'cover',borderRadius:8,border:'1px solid #cbd5e1'}}/>}
+           {ktmUrl&&<img src={imageSrc(ktmUrl)} alt="KTM" style={{marginTop:8,height:115,width:185,objectFit:'contain',background:'#0f172a',borderRadius:8,border:'1px solid #cbd5e1'}}/>}
           </div>
           <div className="form-field">
            <label>2. Foto Muka Penjual (Selfie)</label>
            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>uploadDoc('face',e.target.files?.[0])}/>
-           {faceUrl&&<img src={imageSrc(faceUrl)} alt="Wajah Penjual" style={{marginTop:8,height:95,width:95,objectFit:'cover',borderRadius:8,border:'1px solid #cbd5e1'}}/>}
+           {faceUrl&&<img src={imageSrc(faceUrl)} alt="Wajah Penjual" style={{marginTop:8,height:115,width:115,objectFit:'cover',background:'#0f172a',borderRadius:8,border:'1px solid #cbd5e1'}}/>}
           </div>
          </div>
-         <div className="flex gap-3" style={{marginTop:12}}>
+         <div className="flex gap-3 flex-wrap" style={{marginTop:12}}>
           <Button loading={busy}><CheckCircle2 size={15}/> Simpan Dokumen</Button>
           <Button type="button" variant="outline" onClick={refresh}>Periksa Status Verifikasi</Button>
          </div>

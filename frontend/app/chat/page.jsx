@@ -73,14 +73,20 @@ export default function Page(){
  },[selected,loadMessages]);
 
  useEffect(()=>{
+  if(!user)return;
+  const threadsTimer=setInterval(()=>{
+   if(document.visibilityState==='visible')loadThreads();
+  },4000);
+  return()=>clearInterval(threadsTimer);
+ },[user,loadThreads]);
+
+ useEffect(()=>{
   if(!user||!selected)return;
-  const pollTimer=setInterval(()=>loadMessages(selected,true),2500);
-  const threadsTimer=setInterval(()=>loadThreads(),5000);
-  return()=>{
-   clearInterval(pollTimer);
-   clearInterval(threadsTimer);
-  };
- },[user,selected,loadMessages,loadThreads]);
+  const pollTimer=setInterval(()=>{
+   if(document.visibilityState==='visible')loadMessages(selected,true);
+  },2500);
+  return()=>clearInterval(pollTimer);
+ },[user,selected,loadMessages]);
 
  useEffect(()=>{
   bottomRef.current?.scrollIntoView({behavior:isInitialLoad.current?'auto':'smooth'});
