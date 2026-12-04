@@ -235,7 +235,24 @@ export async function adminListCommissions(q){
   WHERE sc.status IN ('unpaid','rejected') AND s.deleted_at IS NULL
   GROUP BY s.id,s.name,s.city,s.status,s.rejection_reason,u.name,u.email
   ORDER BY unpaid_count DESC,unpaid_total DESC`);
- return {config,totals,delinquentStores,items,pagination:pagination(count.total,p)};
+ const storeRatesRaw=await rows(`SELECT s.id,s.name,s.city,s.status,u.name owner_name,u.email owner_email,
+  COUNT(p.id) product_count,
+  COALESCE(MIN(p.price),0) min_price,
+  COALESCE(MAX(p.price),0) max_price
+  FROM stores s
+  JOIN users u ON u.id=s.owner_user_id
+  LEFT JOIN products p ON p.store_id=s.id AND p.status='active' AND p.deleted_at IS NULL
+  WHERE s.deleted_at IS NULL
+  GROUP BY s.id,s.name,s.city,s.status,u.name,u.email
+  ORDER BY FIELD(s.status,'approved','pending','suspended','rejected'),s.name ASC`);
+ const activePct=Number(config.commission_percent||0);
+ const storeRates=storeRatesRaw.map(sr=>({
+  ...sr,
+  commission_percent:activePct,
+  min_commission:Math.round((Number(sr.min_price||0)*activePct)/100),
+  max_commission:Math.round((Number(sr.max_price||0)*activePct)/100)
+ }));
+ return {config,totals,delinquentStores,storeRates,items,pagination:pagination(count.total,p)};
 }
 
 export async function adminVerifyCommission(id,action,actor,reason,ip){

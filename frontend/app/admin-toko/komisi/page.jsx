@@ -241,20 +241,22 @@ export default function Page(){
 
      {/* Tabel Riwayat Komisi Per Penjualan */}
      <div className="panel">
-      <h3 style={{marginBottom:4}}>Rincian Komisi Per Barang Terjual</h3>
+      <h3 style={{marginBottom:4}}>Riwayat Tagihan Komisi Penjualan</h3>
       <p className="muted text-xs" style={{marginBottom:14}}>
-       Daftar otomatis komisi Super Admin dari setiap pesanan yang telah lunas.
+       Tagihan <b>Belum Dibayar</b> otomatis mengikuti tarif terbaru dari Super Admin ({fmtPct(data.config?.commission_percent??0)}). Pesanan yang sudah <b>Lunas</b> tetap menyimpan tarif historis saat transaksi dibayar.
       </p>
       <Table
-       headers={['Kode Pesanan','Tanggal Laku','Rincian Barang Terjual','Tarif (%)','Total Komisi','Status','Bukti QRIS']}
+       headers={['Pesanan','Rincian Barang Terjual','Tarif (%)','Total Komisi','Status','Bukti QRIS']}
        items={data.items||[]}
        empty="Belum ada tagihan komisi penjualan."
        render={c=>{
         const st=commStatusLabel[c.status]||{text:c.status,cls:''};
         return (
          <>
-          <td><b>{c.order_code}</b></td>
-          <td><small className="muted">{dateID(c.created_at)}</small></td>
+          <td>
+           <b style={{whiteSpace:'nowrap',fontSize:12.5}}>{c.order_code}</b><br/>
+           <small className="muted" style={{fontSize:11}}>{dateID(c.created_at)}</small>
+          </td>
           <td>
            <b>{c.items_sold} unit</b> <small className="muted">(Total: {rp(c.order_total||0)})</small>
            {c.order_items?.length>0&&(
@@ -267,8 +269,12 @@ export default function Page(){
             </div>
            )}
           </td>
-          <td><span className="badge status-confirmed">{fmtPct(c.commission_percent||0)}</span></td>
-          <td><b style={{color:'#1669e8'}}>{rp(c.total_commission)}</b></td>
+          <td>
+           <span className="badge status-confirmed">
+            {fmtPct(c.commission_percent||0)}{c.status==='paid'?' (Historis)':''}
+           </span>
+          </td>
+          <td style={{whiteSpace:'nowrap'}}><b style={{color:'#1669e8'}}>{rp(c.total_commission)}</b></td>
           <td>
            <span className={`badge ${st.cls}`}>{st.text}</span>
            {c.rejection_reason&&<div style={{fontSize:11,color:'#dc2626',marginTop:3}}>Alasan: {c.rejection_reason}</div>}

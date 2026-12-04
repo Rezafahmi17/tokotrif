@@ -508,7 +508,71 @@ export default function SuperPages({kind}){
        </div>
       )}
 
+      {/* Daftar Tarif Komisi Aktif yang Berlaku Otomatis di Seluruh Toko */}
+      {commData.storeRates?.length>0&&(
+       <div className="panel" style={{marginBottom:24}}>
+        <div className="between" style={{flexWrap:'wrap',gap:10,marginBottom:14}}>
+         <div>
+          <h3 style={{margin:0,display:'flex',alignItems:'center',gap:8}}>
+           <Store size={19} color="#1669e8"/> Penerapan Tarif Komisi Aktif di Semua Toko
+          </h3>
+          <p className="muted text-xs" style={{marginTop:3}}>
+           Seluruh toko di bawah ini otomatis menggunakan tarif terbaru <b>{fmtPct(commData.config?.commission_percent??commConfig.commission_percent)}</b> untuk setiap barang yang terjual.
+          </p>
+         </div>
+         <span className="badge status-approved" style={{fontSize:11.5,padding:'5px 12px'}}>
+          Tersinkronisasi Otomatis ({fmtPct(commData.config?.commission_percent??commConfig.commission_percent)})
+         </span>
+        </div>
+        <Table
+         headers={['Toko & Pemilik','Status Toko','Produk Aktif','Tarif Komisi Aktif','Estimasi Komisi / Barang']}
+         items={commData.storeRates}
+         render={sr=>(
+          <>
+           <td>
+            <b>{sr.name}</b><br/>
+            <small className="muted">{sr.owner_name} · {sr.city}</small>
+           </td>
+           <td><Status status={sr.status} type="store"/></td>
+           <td><b>{sr.product_count}</b> produk</td>
+           <td>
+            <span className="badge status-confirmed" style={{fontSize:12,padding:'4px 10px'}}>
+             {fmtPct(sr.commission_percent)}
+            </span>
+           </td>
+           <td>
+            {Number(sr.product_count)>0?(
+             Number(sr.min_price)===Number(sr.max_price)?(
+              <>
+               <b style={{color:'#1669e8'}}>{rp(sr.min_commission)}</b>
+               <br/><small className="muted">dari harga {rp(sr.min_price)}</small>
+              </>
+             ):(
+              <>
+               <b style={{color:'#1669e8'}}>{rp(sr.min_commission)} – {rp(sr.max_commission)}</b>
+               <br/><small className="muted">harga {rp(sr.min_price)} – {rp(sr.max_price)}</small>
+              </>
+             )
+            ):(
+             <span className="muted text-xs">Belum ada produk</span>
+            )}
+           </td>
+          </>
+         )}
+        />
+       </div>
+      )}
+
       <div className="panel">
+       <div className="between" style={{flexWrap:'wrap',gap:10,marginBottom:14}}>
+        <div>
+         <h3 style={{margin:0}}>Riwayat Tagihan Komisi Pesanan</h3>
+         <p className="muted text-xs" style={{marginTop:3}}>
+          Tagihan <b>Belum Dibayar</b> otomatis mengikuti tarif terbaru ({fmtPct(commData.config?.commission_percent??commConfig.commission_percent)}). Pesanan yang sudah <b>Lunas</b> tetap menyimpan tarif historis saat transaksi dibayar.
+         </p>
+        </div>
+       </div>
+
        <div className="admin-toolbar" style={{marginBottom:14}}>
         <input className="field" placeholder="Cari nama toko atau kode pesanan..." value={q} onChange={e=>{setQ(e.target.value);setPage(1);}}/>
         <select className="field" style={{maxWidth:230}} value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}>
@@ -521,17 +585,18 @@ export default function SuperPages({kind}){
        </div>
 
        <Table
-        headers={['Kode Pesanan','Toko','Rincian Barang & Tarif','Total Komisi','Status Komisi','Bukti Transfer QRIS','Verifikasi Super Admin']}
+        headers={['Pesanan & Toko','Rincian Barang & Tarif','Total Komisi','Status','Bukti QRIS','Verifikasi']}
         items={commData.items||[]}
         empty="Belum ada data tagihan komisi penjualan."
         render={item=>{
          const st=commStatusBadge[item.status]||{label:item.status,cls:''};
          return (
           <>
-           <td><b>{item.order_code}</b><br/><small className="muted">{dateID(item.created_at)}</small></td>
            <td>
-            <b>{item.store_name}</b><br/>
-            <small className="muted">{item.owner_name}</small>
+            <b style={{whiteSpace:'nowrap',fontSize:12.5}}>{item.order_code}</b><br/>
+            <span style={{fontWeight:700,fontSize:12,color:'#0f172a'}}>{item.store_name}</span>
+            <small className="muted"> · {item.owner_name}</small><br/>
+            <small className="muted" style={{fontSize:11}}>{dateID(item.created_at)}</small>
             {item.store_unpaid_count>=2&&(
              <div><span className="badge status-rejected" style={{fontSize:10,marginTop:2}}>Menunggak {item.store_unpaid_count}x</span></div>
             )}
@@ -539,7 +604,9 @@ export default function SuperPages({kind}){
            <td>
             <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap',marginBottom:3}}>
              <b>{item.items_sold} barang</b>
-             <span className="badge status-confirmed" style={{fontSize:10}}>{fmtPct(item.commission_percent||0)}</span>
+             <span className="badge status-confirmed" style={{fontSize:10}}>
+              {fmtPct(item.commission_percent||0)}{item.status==='paid'?' (Historis)':''}
+             </span>
             </div>
             {item.order_items?.length?(
              <div style={{fontSize:11,color:'#475569',display:'grid',gap:2}}>
@@ -554,8 +621,8 @@ export default function SuperPages({kind}){
              <small className="muted">Nilai jual: {rp(item.order_total||0)}</small>
             )}
            </td>
-           <td>
-            <b style={{color:'#1669e8',fontSize:14}}>{rp(item.total_commission)}</b>
+           <td style={{whiteSpace:'nowrap'}}>
+            <b style={{color:'#1669e8',fontSize:13.5}}>{rp(item.total_commission)}</b>
             {Number(item.order_total||0)>0&&(
              <div><small className="muted" style={{fontSize:11}}>dari {rp(item.order_total)}</small></div>
             )}
@@ -566,19 +633,19 @@ export default function SuperPages({kind}){
            </td>
            <td>
             {item.proof_url?(
-             <div style={{display:'flex',alignItems:'center',gap:8}}>
+             <div style={{display:'flex',alignItems:'center',gap:6}}>
               <img
                src={imageSrc(item.proof_url)}
                alt="Bukti QRIS"
                onClick={()=>setPreviewImage(imageSrc(item.proof_url))}
-               style={{width:44,height:44,objectFit:'cover',borderRadius:6,border:'1px solid #cbd5e1',cursor:'pointer'}}
+               style={{width:38,height:38,objectFit:'cover',borderRadius:6,border:'1px solid #cbd5e1',cursor:'pointer',flexShrink:0}}
               />
-              <button type="button" className="text-link" style={{fontSize:11.5,display:'inline-flex',alignItems:'center',gap:4}} onClick={()=>setPreviewImage(imageSrc(item.proof_url))}>
-               <Eye size={13}/> Perbesar
+              <button type="button" className="text-link" style={{fontSize:11.5,display:'inline-flex',alignItems:'center',gap:3,whiteSpace:'nowrap'}} onClick={()=>setPreviewImage(imageSrc(item.proof_url))}>
+               <Eye size={13}/> Lihat
               </button>
              </div>
             ):(
-             <span className="muted text-xs">Belum diunggah</span>
+             <span className="muted text-xs">Belum ada</span>
             )}
            </td>
            <td>
@@ -587,26 +654,26 @@ export default function SuperPages({kind}){
               <button
                type="button"
                className="btn btn-primary"
-               style={{minHeight:32,padding:'5px 11px',fontSize:12,color:'#ffffff'}}
+               style={{minHeight:30,padding:'4px 10px',fontSize:11.5,color:'#ffffff'}}
                disabled={busy}
                onClick={()=>verifyComm(item,'approve')}
               >
-               <CheckCircle2 size={14}/> Setujui Lunas
+               <CheckCircle2 size={13}/> Setujui
               </button>
              )}
              {item.status==='waiting_verification'&&(
               <button
                type="button"
                className="btn btn-outline"
-               style={{minHeight:32,padding:'5px 11px',fontSize:12,color:'#dc2626',borderColor:'#fecaca'}}
+               style={{minHeight:30,padding:'4px 10px',fontSize:11.5,color:'#dc2626',borderColor:'#fecaca'}}
                disabled={busy}
                onClick={()=>verifyComm(item,'reject')}
               >
-               <XCircle size={14}/> Tolak
+               <XCircle size={13}/> Tolak
               </button>
              )}
              {item.status==='paid'&&(
-              <span className="muted text-xs">Terverifikasi</span>
+              <span className="muted text-xs" style={{whiteSpace:'nowrap'}}>Terverifikasi</span>
              )}
             </div>
            </td>
