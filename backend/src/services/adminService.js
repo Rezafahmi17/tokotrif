@@ -2,7 +2,7 @@ import {db,one,rows,tx} from '../config/db.js';
 import {fail,pageOptions,pagination,uniqSlug} from '../utils/common.js';
 import {writeAudit} from '../utils/audit.js';
 import {notify,emitNotification} from './notificationService.js';
-import {ensureCommissionSchema} from './commissionService.js';
+import {ensureCommissionSchema,syncCommissionPercentToStores} from './commissionService.js';
 
 const activitySql='(COALESCE(s.last_active_at,s.created_at)<DATE_SUB(NOW(),INTERVAL ? DAY) AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.store_id=s.id AND o.created_at>=DATE_SUB(NOW(),INTERVAL ? DAY)))';
 async function inactiveDays(){return Number((await one('SELECT `value` FROM settings WHERE `key`=?',['inactive_days']))?.value||30);}
@@ -149,10 +149,7 @@ export async function updateSettings(body){
   await db.query('INSERT INTO settings (`key`,`value`) VALUES(?,?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)',['inactive_days',String(days)]);
  }
  if(body.commission_percent!==undefined){
-  const comm=Number(body.commission_percent);
-  if(Number.isNaN(comm)||comm<0||comm>100)fail(422,'Persentase komisi harus antara 0% sampai 100%');
-  const clean=Math.round(comm*100)/100;
-  await db.query('INSERT INTO settings (`key`,`value`) VALUES(?,?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)',['commission_percent',String(clean)]);
+  await syncCommissionPercentToStores(body.commission_percent);
  }
  if(body.qris_merchant_name!==undefined){
   await db.query('INSERT INTO settings (`key`,`value`) VALUES(?,?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)',['qris_merchant_name',String(body.qris_merchant_name||'KampusBalik Official (Super Admin)')]);

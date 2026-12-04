@@ -5,7 +5,7 @@ import DashboardShell from '@/components/layout/DashboardShell';
 import {Table,Status} from '@/components/ui/AdminBits';
 import {Button,Pagination} from '@/components/ui/Elements';
 import {useToast} from '@/components/ui/Toast';
-import {api,rp,imageSrc} from '@/lib/api';
+import {api,rp,imageSrc,fmtPct} from '@/lib/api';
 import {useLiveSync} from '@/lib/useLiveSync';
 
 const blank={name:'',description:'',category_id:'',price:'',compare_price:'',sku:'',stock:'0',low_stock_threshold:'5',status:'active'};
@@ -13,6 +13,7 @@ const blank={name:'',description:'',category_id:'',price:'',compare_price:'',sku
 export default function Page(){
  const {show}=useToast();
  const [data,setData]=useState(null);
+ const [commPct,setCommPct]=useState(null);
  const [cats,setCats]=useState([]);
  const [form,setForm]=useState(blank);
  const [editing,setEditing]=useState(null);
@@ -23,9 +24,12 @@ export default function Page(){
  const [page,setPage]=useState(1);
  const [q,setQ]=useState('');
 
- const load=({silent=false}={})=>api(`/store/products?page=${page}&q=${encodeURIComponent(q)}`).then(setData).catch(e=>{if(!silent)show(e.message,'error');});
+ const load=({silent=false}={})=>{
+  api(`/store/products?page=${page}&q=${encodeURIComponent(q)}`).then(setData).catch(e=>{if(!silent)show(e.message,'error');});
+  api('/store/commissions').then(r=>{if(r?.config?.commission_percent!==undefined)setCommPct(r.config.commission_percent);}).catch(()=>{});
+ };
  useEffect(()=>{load();},[page,q]);
- useLiveSync(load,{intervalMs:12000});
+ useLiveSync(load,{intervalMs:5000});
  useEffect(()=>{api('/catalog/categories').then(setCats).catch(()=>{});},[]);
 
  const start=async(p=null)=>{
@@ -194,10 +198,14 @@ export default function Page(){
    <>
     <div className="notice" style={{marginBottom:14,fontSize:12,display:'flex',alignItems:'center',gap:8}}>
      <AlertCircle size={16} color="#1669e8" style={{flexShrink:0}}/>
-     <span><b>Catatan Sistem Stok:</b> Stok produk <b>tidak akan berkurang</b> saat pembeli baru membuat pesanan (status <i>Menunggu Toko</i>). Stok hanya dikunci setelah Anda menekan <b>Terima & Sepakati COD</b>, dan resmi terpotong saat pesanan <b>Lunas</b>.</span>
+     <span>
+      <b>Catatan Stok & Komisi:</b> Stok produk hanya dikunci setelah Anda menekan <b>Terima & Sepakati COD</b>, dan terpotong saat pesanan <b>Lunas</b>.
+      {commPct!==null&&<> Tarif komisi Super Admin aktif saat ini: <b>{fmtPct(commPct)}</b> dari harga masing-masing barang terjual.</>}
+     </span>
     </div>
-    <Table headers={['Produk','Harga','Stok Tersedia','Terkonfirmasi COD','Status','Aksi']} items={data.items} render={p=>{
+    <Table headers={['Produk','Harga & Komisi','Stok Tersedia','Terkonfirmasi COD','Status','Aksi']} items={data.items} render={p=>{
      const thumb=imageSrc(p.image_url||p.primary_image);
+     const estComm=commPct!==null?Math.round((Number(p.price||0)*Number(commPct))/100):null;
      return (
       <>
        <td>
@@ -221,7 +229,12 @@ export default function Page(){
          </div>
         </div>
        </td>
-       <td><b>{rp(p.price)}</b></td>
+       <td>
+        <b>{rp(p.price)}</b>
+        {estComm!==null&&(
+         <div><small className="muted" style={{fontSize:11,color:'#1669e8',fontWeight:700}}>Komisi {fmtPct(commPct)}: {rp(estComm)}</small></div>
+        )}
+       </td>
        <td><b>{Math.max(0,p.stock-p.reserved)}</b> <small className="muted">(Total: {p.stock})</small></td>
        <td>{p.reserved}</td>
        <td><Status status={p.status}/></td>

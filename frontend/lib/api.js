@@ -31,13 +31,15 @@ export async function api(path,{method='GET',body,headers={},silentSync=false,..
  const token=typeof window!=='undefined'?localStorage.getItem('kb_token'):null;
  const authHeaders=token?{Authorization:`Bearer ${token}`}:{};
  const upperMethod=String(method||'GET').toUpperCase();
+ const reqUrl=upperMethod==='GET'?`${API}${path}${path.includes('?')?'&':'?'}_t=${Date.now()}`:`${API}${path}`;
  let response;
  try{
-  response=await fetch(`${API}${path}`,{
+  response=await fetch(reqUrl,{
    method:upperMethod,
    credentials:'include',
    headers:{
     ...authHeaders,
+    ...(upperMethod==='GET'?{'Cache-Control':'no-cache','Pragma':'no-cache'}:{}),
     ...(!isForm&&body!==undefined?{'Content-Type':'application/json'}:{}),
     ...headers
    },

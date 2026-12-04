@@ -1,11 +1,11 @@
 'use client';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
-import {Wallet,ShoppingCart,Package,AlertTriangle,ArrowRight,QrCode} from 'lucide-react';
+import {Wallet,ShoppingCart,Package,AlertTriangle,ArrowRight,QrCode,Percent} from 'lucide-react';
 import {ResponsiveContainer,LineChart,CartesianGrid,XAxis,YAxis,Tooltip,Line,Legend} from 'recharts';
 import DashboardShell from '@/components/layout/DashboardShell';
 import {StatCards,Table} from '@/components/ui/AdminBits';
-import {api,rp} from '@/lib/api';
+import {api,rp,fmtPct} from '@/lib/api';
 import {useLiveSync} from '@/lib/useLiveSync';
 
 export default function Page(){
@@ -19,15 +19,23 @@ export default function Page(){
  };
 
  useEffect(()=>{load();},[]);
- useLiveSync(load,{intervalMs:10000});
+ useLiveSync(load,{intervalMs:5000});
 
  const unpaidCount=Number(comm?.summary?.unpaid_count||0);
  const unpaidAmount=Number(comm?.summary?.unpaid_amount||0);
+ const activePct=comm?.config?.commission_percent;
 
  return (
   <DashboardShell kind="store">
-   <h1>Ringkasan Toko</h1>
-   <p className="dashboard-subtitle">Pantau produk, pesanan COD, komisi QRIS, dan pemasukan dari toko Anda.</p>
+   <div className="between" style={{flexWrap:'wrap',gap:10,marginBottom:4}}>
+    <h1 style={{margin:0}}>Ringkasan Toko</h1>
+    {activePct!==undefined&&(
+     <Link href="/admin-toko/komisi" className="badge status-confirmed" style={{fontSize:12,padding:'6px 12px',display:'inline-flex',alignItems:'center',gap:6}}>
+      <Percent size={13}/> Tarif Komisi Super Admin: {fmtPct(activePct)} / barang
+     </Link>
+    )}
+   </div>
+   <p className="dashboard-subtitle">Pantau produk, pesanan COD, komisi QRIS ({activePct!==undefined?fmtPct(activePct):'...'}), dan pemasukan dari toko Anda.</p>
    {error&&<div className="notice notice-warning" style={{marginBottom:16}}>{error}</div>}
 
    {unpaidCount>0&&(

@@ -165,7 +165,7 @@ export default function SuperPages({kind}){
   }
   setBusy(true);
   try{
-   await api('/admin/commissions/config',{
+   const saved=await api('/admin/commissions/config',{
     method:'PATCH',
     body:{
      commission_percent:pct,
@@ -173,7 +173,11 @@ export default function SuperPages({kind}){
     }
    });
    setCommDirty(false);
-   show(`Persentase komisi (${fmtPct(pct)}) & nama merchant QRIS berhasil disimpan`);
+   if(saved){
+    setCommConfig(prev=>({...prev,commission_percent:saved.commission_percent,qris_merchant_name:saved.qris_merchant_name}));
+    setCommData(prev=>prev?{...prev,config:{...prev.config,commission_percent:saved.commission_percent,qris_merchant_name:saved.qris_merchant_name}}:prev);
+   }
+   show(`Persentase komisi (${fmtPct(saved?.commission_percent??pct)}) disimpan & otomatis disinkronkan ke ${saved?.notifiedStores||0} toko`);
    load();
   }catch(e){
    show(e.message,'error');

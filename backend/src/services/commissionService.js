@@ -51,13 +51,63 @@ export async function getQrisConfig(){
  };
 }
 
+export async function syncCommissionPercentToStores(rawPercent){
+ await ensureCommissionSchema();
+ const val=Number(rawPercent);
+ if(Number.isNaN(val)||val<0||val>100)fail(422,'Persentase komisi harus antara 0% sampai 100%');
+ const clean=Math.round(val*100)/100;
+ await db.query("INSERT INTO settings(`key`,`value`) VALUES('commission_percent',?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)",[String(clean)]);
+
+ // Otomatis perbarui seluruh tagihan komisi yang BELUM DIBAYAR (unpaid / rejected) agar langsung mengikuti persentase terbaru
+ const unpaidRows=await rows(`SELECT sc.id,sc.order_id,sc.items_sold,COALESCE(sc.order_total,o.total,0) order_total
+  FROM store_commissions sc
+  LEFT JOIN orders o ON o.id=sc.order_id
+  WHERE sc.status IN ('unpaid','rejected')`);
+
+ let updatedUnpaidCount=0;
+ for(const sc of unpaidRows){
+  const lineItems=await rows('SELECT unit_price,qty,line_total FROM order_items WHERE order_id=?',[sc.order_id]);
+  let totalComm=0;
+  if(lineItems.length>0){
+   for(const li of lineItems){
+    const lineTotal=Number(li.line_total||Number(li.unit_price)*Number(li.qty));
+    totalComm+=Math.round((lineTotal*clean)/100);
+   }
+  }else{
+   totalComm=Math.round((Number(sc.order_total||0)*clean)/100);
+  }
+  const avgPerItem=Number(sc.items_sold)>0?Math.round(totalComm/Number(sc.items_sold)):0;
+  await db.query(
+   'UPDATE store_commissions SET commission_percent=?,commission_per_item=?,order_total=?,total_commission=? WHERE id=?',
+   [clean,avgPerItem,Number(sc.order_total||0),totalComm,sc.id]
+  );
+  updatedUnpaidCount++;
+ }
+
+ // Kirim notifikasi ke seluruh pemilik toko aktif agar langsung mengetahui perubahan tarif persentase komisi
+ const allStores=await rows('SELECT DISTINCT owner_user_id FROM stores WHERE deleted_at IS NULL');
+ const notifs=[];
+ for(const st of allStores){
+  try{
+   const n=await notify(
+    st.owner_user_id,
+    'commission_rate_updated',
+    `Tarif Komisi Diperbarui (${clean}%)`,
+    `Super Admin telah memperbarui tarif pajak komisi penjualan menjadi ${clean}% dari harga setiap barang terjual.`,
+    '/admin-toko/komisi'
+   );
+   notifs.push(n);
+  }catch{}
+ }
+ notifs.forEach(emitNotification);
+ return {commission_percent:clean,updatedUnpaidCount,notifiedStores:allStores.length};
+}
+
 export async function updateQrisConfig(body){
  await ensureCommissionSchema();
+ let syncInfo={updatedUnpaidCount:0,notifiedStores:0};
  if(body.commission_percent!==undefined){
-  const val=Number(body.commission_percent);
-  if(Number.isNaN(val)||val<0||val>100)fail(422,'Persentase komisi harus antara 0% sampai 100%');
-  const clean=Math.round(val*100)/100;
-  await db.query("INSERT INTO settings(`key`,`value`) VALUES('commission_percent',?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)",[String(clean)]);
+  syncInfo=await syncCommissionPercentToStores(body.commission_percent);
  }
  if(body.qris_image_url!==undefined){
   await db.query("INSERT INTO settings(`key`,`value`) VALUES('qris_image_url',?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)",[body.qris_image_url||'']);
@@ -65,7 +115,8 @@ export async function updateQrisConfig(body){
  if(body.qris_merchant_name!==undefined){
   await db.query("INSERT INTO settings(`key`,`value`) VALUES('qris_merchant_name',?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)",[body.qris_merchant_name||'KampusBalik Official (Super Admin)']);
  }
- return getQrisConfig();
+ const cfg=await getQrisConfig();
+ return {...cfg,updatedUnpaidCount:syncInfo.updatedUnpaidCount,notifiedStores:syncInfo.notifiedStores};
 }
 
 async function attachOrderItems(items){

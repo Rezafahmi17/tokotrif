@@ -6,6 +6,7 @@ import {db,one,tx} from '../config/db.js';
 import {env} from '../config/env.js';
 import {fail,uniqSlug} from '../utils/common.js';
 import {sendReset} from '../utils/mailer.js';
+import {getQrisConfig} from './commissionService.js';
 
 export const regSchema=z.object({
  name:z.string().min(2).max(120),
@@ -138,6 +139,14 @@ export async function profile(id){
   if(user.store?.status==='approved'&&(user.ktm_url||user.store?.ktm_url)&&user.ktm_status!=='verified'){
    await db.query("UPDATE users SET ktm_status='verified' WHERE id=?",[id]);
    user.ktm_status='verified';
+  }
+ }
+ if(user&&['admin_toko','super_admin'].includes(user.role)){
+  try{
+   const cfg=await getQrisConfig();
+   user.platform_commission_percent=cfg.commission_percent;
+  }catch{
+   user.platform_commission_percent=5;
   }
  }
  return user;

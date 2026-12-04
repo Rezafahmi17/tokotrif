@@ -5,12 +5,13 @@ import DashboardShell from '@/components/layout/DashboardShell';
 import {Table,Status} from '@/components/ui/AdminBits';
 import {Button} from '@/components/ui/Elements';
 import {useToast} from '@/components/ui/Toast';
-import {api,dateID,rp,statuses} from '@/lib/api';
+import {api,dateID,rp,statuses,fmtPct} from '@/lib/api';
 import {useLiveSync} from '@/lib/useLiveSync';
 
 export default function Page(){
  const {show}=useToast();
  const [data,setData]=useState(null);
+ const [commPct,setCommPct]=useState(null);
  const [status,setStatus]=useState('');
  const [detail,setDetail]=useState(null);
  const [location,setLocation]=useState('');
@@ -19,12 +20,13 @@ export default function Page(){
 
  const load=({silent=false}={})=>{
   api(`/store/orders${status?'?status='+status:''}`).then(setData).catch(e=>{if(!silent)show(e.message,'error');});
+  api('/store/commissions').then(r=>{if(r?.config?.commission_percent!==undefined)setCommPct(r.config.commission_percent);}).catch(()=>{});
   if(detail?.id){
    api(`/store/orders/${detail.id}`).then(setDetail).catch(()=>{});
   }
  };
  useEffect(()=>{load();},[status]);
- useLiveSync(load,{intervalMs:8000});
+ useLiveSync(load,{intervalMs:5000});
 
  const open=async id=>{
   try{
@@ -142,6 +144,14 @@ export default function Page(){
        <span>Total Pembayaran Tunai (COD)</span>
        <span>{rp(detail.total)}</span>
       </div>
+      {commPct!==null&&(
+       <div className="price-row" style={{borderTop:'1px dashed #cbd5e1',marginTop:6,paddingTop:10,fontSize:12.5}}>
+        <span className="muted">Estimasi Komisi Super Admin ({fmtPct(commPct)} per harga barang)</span>
+        <b style={{color:'#1669e8'}}>
+         {rp(detail.items.reduce((sum,it)=>sum+Math.round((Number(it.line_total||0)*Number(commPct))/100),0))}
+        </b>
+       </div>
+      )}
      </div>
 
      <div className="info-panel" style={{margin:'18px 0',display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:12}}>

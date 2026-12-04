@@ -42,7 +42,7 @@ export default function Page(){
  };
 
  useEffect(()=>{load();},[]);
- useLiveSync(load,{intervalMs:10000});
+ useLiveSync(load,{intervalMs:5000});
 
  const uploadProof=async file=>{
   if(!file)return;
@@ -92,9 +92,16 @@ export default function Page(){
 
  return (
   <DashboardShell kind="store">
-   <h1>Komisi Penjualan & Pembayaran QRIS</h1>
+   <div className="between" style={{flexWrap:'wrap',gap:10,marginBottom:4}}>
+    <h1 style={{margin:0}}>Komisi Penjualan & Pembayaran QRIS</h1>
+    {data?.config&&(
+     <span className="badge status-confirmed" style={{fontSize:12.5,padding:'6px 13px'}}>
+      Tarif Aktif Super Admin: {fmtPct(data.config.commission_percent)} / barang
+     </span>
+    )}
+   </div>
    <p className="dashboard-subtitle">
-    Setiap barang yang laku terjual dikenakan pajak komisi persentase ({fmtPct(data?.config?.commission_percent??5)}) dari harga barang untuk Super Admin via QRIS.
+    Setiap barang yang laku terjual dikenakan pajak komisi persentase ({fmtPct(data?.config?.commission_percent??0)}) dari harga barang untuk Super Admin via QRIS.
    </p>
 
    {/* Peringatan Sanksi / Penangguhan Toko */}
